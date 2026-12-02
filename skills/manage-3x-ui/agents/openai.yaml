@@ -1,0 +1,4 @@
+interface:
+  display_name: "3X-UI 面板管理"
+  short_description: "部署 HTTPS 面板，自动注册 MCP，按名管理节点、路由和订阅"
+  default_prompt: "使用 $manage-3x-ui 查看当前面板的节点和可用出口，并按我的要求配置。"

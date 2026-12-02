@@ -1,0 +1,145 @@
+<article id="__RECEIPT_ID__" lang="zh-CN" aria-label="节点回执">
+  <style>
+    #__RECEIPT_ID__ {
+      --ink:#183b32; --muted:#516c61; --accent:#08634d; --wash:#e6f5ee; --line:#d3e2d9;
+      box-sizing:border-box; width:100%; max-width:700px; margin:0 auto; container-type:inline-size;
+      background:#fcfefc; border:1px solid var(--line); border-radius:16px; color:var(--ink); color-scheme:light;
+      font:400 14px/1.45 "Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+      text-align:left; overflow-wrap:anywhere;
+    }
+    #__RECEIPT_ID__ *,#__RECEIPT_ID__ *::before,#__RECEIPT_ID__ *::after { box-sizing:border-box }
+    #__RECEIPT_ID__ [hidden] {display:none !important}
+    #__RECEIPT_ID__ .nr-head { padding:15px 20px 13px; background:#eff8f2;
+      border-radius:15px 15px 0 0; border-bottom:1px solid var(--line) }
+    #__RECEIPT_ID__ .nr-title {display:flex; align-items:center; gap:6px 9px; flex-wrap:wrap}
+    #__RECEIPT_ID__ h2 {margin:0; color:var(--ink); font:650 20px/1.25 "Segoe UI","Microsoft YaHei UI",sans-serif; letter-spacing:-.02em}
+    #__RECEIPT_ID__ .nr-region,#__RECEIPT_ID__ .nr-chip {display:inline-flex; align-items:center; max-width:100%;
+      border-radius:6px; font-size:12px; line-height:1.45; padding:3px 8px; gap:5px}
+    #__RECEIPT_ID__ .nr-region {background:#d9eee2; color:#145d47; font-weight:650}
+    #__RECEIPT_ID__ .nr-meta {display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:7px; font-size:12px; color:var(--muted)}
+    #__RECEIPT_ID__ .nr-meta span {border:1px solid #d8e8dc; border-radius:5px; padding:1px 6px}
+    #__RECEIPT_ID__ .nr-created {margin-left:auto; color:var(--accent); font-size:12px}
+    #__RECEIPT_ID__ .nr-actions {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; padding:14px 20px}
+    #__RECEIPT_ID__ .nr-tile {margin:0; display:grid; grid-template-columns:minmax(0,1fr) auto;
+      grid-template-rows:auto auto; align-items:center; align-content:center; gap:2px 8px; overflow-wrap:anywhere;
+      min-width:0; min-height:49px; padding:8px 12px; text-align:left; color:var(--ink);
+      font:inherit; background:#fff; border:1px solid var(--line); border-radius:10px; cursor:pointer}
+    #__RECEIPT_ID__ .nr-key {grid-column:1; font-size:14px; line-height:1.35; font-weight:650}
+    #__RECEIPT_ID__ .nr-state {grid-column:1; grid-row:2; color:var(--muted); font-size:12px}
+    #__RECEIPT_ID__ .nr-action {grid-column:2; grid-row:1/3; color:var(--accent); font-size:12px; font-weight:550; white-space:nowrap}
+    #__RECEIPT_ID__ .nr-main {grid-row:span 2; display:flex; flex-direction:column; align-items:flex-start;
+      justify-content:center; gap:4px; background:var(--wash); border-color:#a4ceb9; padding:13px 16px}
+    #__RECEIPT_ID__ .nr-main .nr-key {font-size:16px}
+    #__RECEIPT_ID__ .nr-main .nr-action {margin-top:4px; border-radius:5px; padding:2px 9px; background:#d2ebdc; color:#105a43}
+    #__RECEIPT_ID__ .nr-tile:hover:enabled,#__RECEIPT_ID__ .nr-tile[data-copied] {border-color:#429278; background:#def1e7}
+    #__RECEIPT_ID__ .nr-tile:focus-visible,#__RECEIPT_ID__ textarea:focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+    #__RECEIPT_ID__ .nr-tile:disabled {background:#f4f6f3; border-color:#dce4dc; color:#586b60; cursor:default}
+    #__RECEIPT_ID__ .nr-foot {display:flex; flex-wrap:wrap; gap:5px 7px; padding:9px 20px 10px;
+      border-top:1px solid var(--line); border-radius:0 0 15px 15px; background:#f4f9f5}
+    #__RECEIPT_ID__ .nr-chip {background:#e8f0ea; color:#385346; overflow-wrap:anywhere}
+    #__RECEIPT_ID__ .nr-good {background:#e0f1e7; color:#145d47}
+    #__RECEIPT_ID__ .nr-wait {background:#f3ede0; color:#78541b}
+    #__RECEIPT_ID__ .nr-manual {margin:0 20px 12px; font-size:12px; color:var(--muted)}
+    #__RECEIPT_ID__ .nr-manual textarea {display:block; width:100%; resize:vertical; margin-top:4px;
+      font:14px/1.4 Consolas,monospace; border:1px solid var(--line); border-radius:6px; padding:6px; background:white; color:var(--ink)}
+    #__RECEIPT_ID__ .nr-clip {position:absolute; width:1px; height:1px; padding:0; border:0; margin:-1px;
+      overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+    @container(max-width:430px) {
+      #__RECEIPT_ID__ .nr-head {padding:12px}
+      #__RECEIPT_ID__ h2 {font-size:18px}
+      #__RECEIPT_ID__ .nr-actions {padding:10px 12px; gap:6px}
+      #__RECEIPT_ID__ .nr-tile {padding:7px 8px}
+      #__RECEIPT_ID__ .nr-main {padding:10px}
+      #__RECEIPT_ID__ .nr-tile:not(.nr-main) .nr-key {grid-column:1/-1}
+      #__RECEIPT_ID__ .nr-tile:not(.nr-main) .nr-action {grid-column:2; grid-row:2}
+      #__RECEIPT_ID__ .nr-foot {padding:8px 12px; gap:5px}
+      #__RECEIPT_ID__ .nr-manual {margin-inline:12px}
+    }
+  </style>
+  <header class="nr-head">
+    <div class="nr-title"><h2 data-part="name"></h2><span class="nr-region" data-part="region"></span><span class="nr-created" data-part="created" hidden>已创建</span></div>
+    <div class="nr-meta" data-part="meta"></div>
+  </header>
+  <div class="nr-actions" data-part="actions" role="group" aria-label="复制导入链接"></div>
+  <div class="nr-manual" data-part="manual" hidden>
+    <label>链接已选中。按系统复制快捷键，或长按复制。
+      <textarea readonly rows="2" aria-label="当前选中的完整链接" spellcheck="false"></textarea>
+    </label>
+  </div>
+  <footer class="nr-foot" data-part="facts"></footer>
+  <span class="nr-clip" role="status" aria-live="polite" data-part="feedback"></span>
+  <script type="application/json" data-part="receipt">__RECEIPT_MODEL__</script>
+  <script>
+  (() => {
+    const root=document.getElementById("__RECEIPT_ID__");
+    const part=name=>root.querySelector('[data-part="'+name+'"]');
+    const data=JSON.parse(part("receipt").textContent);
+    const manual=part("manual"), box=manual.querySelector("textarea");
+    const span=(cls,text)=>{const n=document.createElement("span");n.className=cls;n.textContent=text;return n;};
+    const chip=(text,cls="")=>part("facts").append(span("nr-chip "+cls,text));
+    part("name").textContent=data.name;
+    part("region").textContent=data.region;
+    part("created").hidden=data.operation!=="已创建";
+    for(const label of [data.protocol,data.port?"端口 "+data.port:"",data.inbound?"入站 "+data.inbound:""]) {
+      if(label) part("meta").append(span("",label));
+    }
+    if(data.client) chip("客户端 · "+data.client);
+    if(data.accountStatus) chip(data.accountStatus,"nr-wait");
+    chip((data.verified?"实连通过":"实连待验证")+(data.http?" · HTTP "+data.http:""),data.verified?"nr-good":"nr-wait");
+    if(data.country) chip(data.country+"出口");
+
+    function selectedCopy(value) {
+      const source=document.createElement("textarea"), focus=document.activeElement;
+      source.className="nr-clip"; source.readOnly=true; source.value=value;
+      source.setAttribute("aria-label","复制链接"); root.append(source);
+      try {
+        source.focus({preventScroll:true}); source.select();
+        return document.execCommand("copy")===true;
+      } catch { return false; }
+      finally {source.remove(); if(focus instanceof HTMLElement) focus.focus({preventScroll:true});}
+    }
+    async function writeClipboard(value) {
+      const policy=document.permissionsPolicy || document.featurePolicy;
+      if(!policy?.allowsFeature || policy.allowsFeature("clipboard-write")) {
+        try {
+          if(navigator.clipboard?.writeText) {await navigator.clipboard.writeText(value);return true;}
+        } catch {}
+      }
+      return selectedCopy(value);
+    }
+    let busy=false, clearTimer;
+    function clearMark() {
+      clearTimeout(clearTimer);
+      const old=part("actions").querySelector("[data-copied]");
+      if(old) {old.removeAttribute("data-copied");old.querySelector(".nr-action").textContent="复制";}
+    }
+    async function copy(link,button) {
+      if(busy || !link.value) return;
+      busy=true; clearMark(); manual.hidden=true; box.value=""; part("feedback").textContent="";
+      try {
+        if(await writeClipboard(link.value)) {
+          button.setAttribute("data-copied","");
+          button.querySelector(".nr-action").textContent="已复制";
+          part("feedback").textContent=link.label+"已复制";
+          clearTimer=setTimeout(clearMark,2600);
+        } else {
+          box.value=link.value; manual.hidden=false; box.focus(); box.select();
+          part("feedback").textContent=link.label+"已选中，可以手动复制";
+        }
+      } finally {busy=false;}
+    }
+    for(const item of data.links) {
+      const button=document.createElement("button");
+      button.type="button"; button.dataset.kind=item.key;
+      button.className="nr-tile"+(item.key==="node"?" nr-main":"");
+      button.disabled=!item.value;
+      button.setAttribute("aria-label",(item.value?"复制":"")+item.label+"，"+item.state);
+      const clash=item.key==="clash";
+      button.append(span("nr-key",clash?"Clash / Mihomo":item.label),span("nr-state",clash?"订阅 · "+item.state:item.state));
+      if(item.value) button.append(span("nr-action","复制"));
+      button.addEventListener("click",()=>copy(item,button));
+      part("actions").append(button);
+    }
+  })();
+  </script>
+</article>

@@ -1,0 +1,79 @@
+<article id="__PANEL_CARD__" lang="zh-CN" aria-label="3X-UI MCP 连接">
+  <style>
+    #__PANEL_CARD__{--ink:#183b32;--sub:#506b60;--green:#08634d;--line:#cedfd5;container-type:inline-size;box-sizing:border-box;max-width:700px;margin:auto;border:1px solid var(--line);border-radius:16px;background:#fcfefc;color:var(--ink);color-scheme:light;text-align:left;font:14px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif}
+    #__PANEL_CARD__ *{box-sizing:border-box}#__PANEL_CARD__ [hidden]{display:none!important}
+    #__PANEL_CARD__ header{padding:15px 20px 12px;background:#eff8f2;border-bottom:1px solid var(--line);border-radius:15px 15px 0 0}
+    #__PANEL_CARD__ h2{margin:0;font-size:20px;font-weight:650;line-height:1.3;color:var(--ink)}
+    #__PANEL_CARD__ .tags,#__PANEL_CARD__ footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px}
+    #__PANEL_CARD__ .tag{background:#deefe5;border-radius:6px;padding:2px 8px;color:#195e47;font-size:12px}
+    #__PANEL_CARD__ main{padding:13px 20px 16px}#__PANEL_CARD__ form{margin:0}
+    #__PANEL_CARD__ .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+    #__PANEL_CARD__ .wide{grid-column:1/-1}#__PANEL_CARD__ label{display:grid;min-width:0;gap:4px;font-size:13px}
+    #__PANEL_CARD__ small,#__PANEL_CARD__ .caption{color:var(--sub);font-weight:400;font-size:12px}
+    #__PANEL_CARD__ input,#__PANEL_CARD__ textarea{width:100%;min-width:0;min-height:39px;padding:8px 10px;border:1px solid #b9d1c4;border-radius:8px;background:#fff;color:var(--ink);font:inherit}
+    #__PANEL_CARD__ input:read-only{background:#eef6f0}
+    #__PANEL_CARD__ button{min-height:37px;border:1px solid #bad6c8;border-radius:8px;background:#eef7f1;color:var(--green);font:inherit;padding:6px 12px;cursor:pointer}
+    #__PANEL_CARD__ .primary{background:var(--green);color:white;border-color:var(--green)}
+    #__PANEL_CARD__ button:disabled{opacity:.65;cursor:default}#__PANEL_CARD__ :is(input,textarea,button):focus-visible{outline:2px solid #168469;outline-offset:2px}
+    #__PANEL_CARD__ footer{margin-top:12px}#__PANEL_CARD__ .push{margin-left:auto}#__PANEL_CARD__ .tile{display:grid;align-content:start;justify-items:start;gap:3px;min-width:0;background:white;border:1px solid var(--line);border-radius:10px;padding:9px 12px;overflow-wrap:anywhere}
+    #__PANEL_CARD__ .tile:first-child{background:#e8f5ed;border-color:#a4ceb9}#__PANEL_CARD__ .value{font-weight:600}
+    #__PANEL_CARD__ .notice{color:#78591e;margin:0 0 9px}#__PANEL_CARD__ .feedback{color:var(--green);font-size:12px}
+    #__PANEL_CARD__ .clip{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+    @container(max-width:430px){#__PANEL_CARD__ header,#__PANEL_CARD__ main{padding:12px}#__PANEL_CARD__ .grid{gap:7px}#__PANEL_CARD__ h2{font-size:18px}}
+    @media(pointer:coarse){#__PANEL_CARD__ button,#__PANEL_CARD__ input{min-height:44px}#__PANEL_CARD__ input{font-size:16px}}
+  </style>
+  <header><h2 data-title>接入已有 3X-UI 面板</h2><div class="tags" data-tags><span class="tag" data-host>MCP</span></div></header>
+  <main><p class="notice" data-notice hidden></p>
+    <form autocomplete="off" hidden>
+      <div class="grid">
+        <label class="wide">HTTPS 面板登录地址<input name="base" type="url" required placeholder="https://panel.example.com:8443/入口路径/" spellcheck="false"></label>
+        <label>面板管理员<input name="user" required spellcheck="false" autocapitalize="none" autocomplete="username"></label>
+        <label>管理员密码<input name="password" type="password" required autocomplete="current-password"></label>
+        <label><span>连接名称 <small>选填</small></span><input name="alias" placeholder="例如 3x-ui-hk" maxlength="32" spellcheck="false"></label>
+        <label><span>两步验证码 <small>已启用时填写</small></span><input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
+      </div>
+      <footer><span class="caption">自动签发专用 Token，并验证 Xray 状态。</span><button type="button" class="primary push" data-submit>添加 MCP</button></footer>
+    </form>
+    <section data-ready hidden><div class="grid">
+      <div class="tile"><span class="caption">连接名称</span><span class="value" data-name></span><button type="button" data-copy-name>复制名称</button></div>
+      <div class="tile"><span class="caption">调用示例</span><span data-example></span><button type="button" data-copy-example>复制示例</button></div>
+    </div><footer><button type="button" class="primary" data-status>查询 Xray 状态</button><button type="button" data-other>接入其他面板</button></footer></section>
+    <span class="feedback" role="status" aria-live="polite"></span><label data-manual hidden>复制并发回本聊天<textarea readonly rows="3"></textarea></label>
+  </main>
+  <script type="application/json" data-model>__PANEL_DATA__</script><script>
+    (()=>{const root=document.getElementById("__PANEL_CARD__"),q=s=>root.querySelector(s),d=JSON.parse(q("[data-model]").textContent);
+      __SEAL_CARD__
+      q("[data-host]").textContent=(d.host || "Codex")+" MCP";
+      const say=t=>{q(".feedback").textContent=t},manual=value=>{q("[data-manual]").hidden=false;q("textarea").value=value;q("textarea").select()};
+      const tag=t=>{const n=document.createElement("span");n.className="tag";n.textContent=t;q("[data-tags]").append(n)};
+      async function follow(prompt,title){if(!window.openai?.sendFollowUpMessage){manual(prompt);return false}
+        try{await window.openai.sendFollowUpMessage({prompt,title});say("已提交，请查看聊天回执。");return true}
+        catch(e){if(e?.name==="AbortError")say("已取消提交。");else manual(prompt);return false}}
+      async function copy(value){const policy=document.permissionsPolicy||document.featurePolicy;
+        try{if((!policy?.allowsFeature||policy.allowsFeature("clipboard-write"))&&navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);say("已复制");return}}catch{}
+        const t=document.createElement("textarea");t.className="clip";t.value=value;t.readOnly=true;root.append(t);
+        try{t.focus();t.select();if(document.execCommand("copy")){say("已复制");return}}catch{}finally{t.remove()}manual(value)}
+      if(d.mode==="form"){const form=q("form"),f=form.elements,btn=q("[data-submit]");form.hidden=false;
+        f.base.value=d.base||"";f.base.readOnly=!!d.bound;f.alias.value=d.alias||"";if(d.notice){q("[data-notice]").textContent=d.notice;q("[data-notice]").hidden=false}
+        form.onsubmit=e=>e.preventDefault();for(const field of [f.base,f.alias])field.oninput=()=>field.setCustomValidity("");
+        btn.onclick=async()=>{if(btn.disabled||!form.reportValidity())return;
+          try{const address=new URL(f.base.value.trim());if(address.protocol!=="https:"||address.username||address.password||address.search||address.hash)throw new Error()}
+          catch{f.base.setCustomValidity("请填 HTTPS 登录地址，包含面板入口路径。");form.reportValidity();return}
+          if(f.alias.value.trim()&&!/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/i.test(f.alias.value.trim())){
+            f.alias.setCustomValidity("连接名可使用 1–32 位字母、数字和连字符，首尾使用字母或数字。");form.reportValidity();return}
+          if(!globalThis.crypto?.subtle){say("请用支持 Web Crypto 的本机浏览器打开这张卡。");return}
+          btn.disabled=true;try{const wire=await sealCard(d,{base:f.base.value.trim(),alias:f.alias.value.trim(),user:f.user.value.trim(),password:f.password.value,otp:f.otp.value.trim()},"接入 3X-UI MCP");
+            if(await follow(wire,"添加 3X-UI MCP")){f.password.value="";f.otp.value="";btn.textContent="已提交"}else btn.disabled=false}
+          catch{btn.disabled=false;say("加密提交失败，可以重试。")}}}
+      else{q("[data-title]").textContent="3X-UI MCP 已接入";q("[data-ready]").hidden=false;tag("已验证");tag((d.codexTools ?? d.toolCount)+" 个工具");
+        if(d.panelVersion)tag("面板 "+d.panelVersion);
+        const states={running:"运行中",stop:"已停止",stopped:"已停止",error:"异常",unknown:"状态未知"};
+        tag("Xray "+(states[d.xrayState]||states.unknown));if(d.xrayVersion)tag("Xray "+d.xrayVersion);
+        if(d.managed)tag("专用 Token · admin · 长期");const example="用 "+d.alias+" 查询 Xray 运行状态和版本号";
+        q("[data-name]").textContent=d.alias;q("[data-example]").textContent=example;
+        q("[data-copy-name]").onclick=()=>copy(d.alias);q("[data-copy-example]").onclick=()=>copy(example);
+        q("[data-status]").onclick=()=>follow("查询 3X-UI MCP · "+d.alias,"查询 Xray 状态");
+        q("[data-other]").onclick=()=>follow("接入已有 3X-UI 面板","接入其他面板")}
+    })();
+  </script>
+</article>

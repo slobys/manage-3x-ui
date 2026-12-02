@@ -1,0 +1,78 @@
+<article id="__PANEL_CARD__" lang="zh-CN" aria-label="3X-UI 部署结果">
+  <style>
+    #__PANEL_CARD__{--ink:#183b32;--sub:#506b60;--green:#08634d;--line:#cedfd5;container-type:inline-size;box-sizing:border-box;max-width:700px;margin:auto;border:1px solid var(--line);border-radius:16px;background:#fcfefc;color:var(--ink);color-scheme:light;font:14px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;text-align:left;overflow-wrap:anywhere}
+    #__PANEL_CARD__ *{box-sizing:border-box} #__PANEL_CARD__ [hidden]{display:none!important}
+    #__PANEL_CARD__ header{padding:15px 20px 13px;background:#eff8f2;border-bottom:1px solid var(--line);border-radius:15px 15px 0 0}
+    #__PANEL_CARD__ h2{color:var(--ink);margin:0;font-size:20px;line-height:1.3;font-weight:650}
+    #__PANEL_CARD__ .tags,#__PANEL_CARD__ footer{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px;margin-top:7px}
+    #__PANEL_CARD__ .tag{background:#e5eee8;border-radius:6px;padding:2px 8px;font-size:12px;color:#3c584a}
+    #__PANEL_CARD__ .good{background:#daefe3;color:#125c44} #__PANEL_CARD__ .wait{background:#f4eddd;color:#725016}
+    #__PANEL_CARD__ main{padding:13px 20px 15px} #__PANEL_CARD__ .identity{font-size:13px;color:var(--sub);margin:0 0 9px}
+    #__PANEL_CARD__ .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+    #__PANEL_CARD__ .tile{min-width:0;display:grid;align-content:start;gap:4px;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fff}
+    #__PANEL_CARD__ .main{grid-column:1/-1;background:#e8f5ed;border-color:#a4ceb9}
+    #__PANEL_CARD__ h3{font:650 14px/1.4 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--ink);margin:0}
+    #__PANEL_CARD__ .value{user-select:all;color:#355649;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.4 Consolas,"Microsoft YaHei UI",monospace}
+    #__PANEL_CARD__ .actions{display:flex;flex-wrap:wrap;gap:5px} #__PANEL_CARD__ button{border:1px solid #bad7c8;background:#f4faf6;color:#105c46;border-radius:7px;padding:5px 10px;min-height:31px;font:inherit;cursor:pointer}
+    #__PANEL_CARD__ .primary{color:#fff;background:var(--green);border-color:var(--green)}
+    #__PANEL_CARD__ button:focus-visible{outline:2px solid #168469;outline-offset:2px} #__PANEL_CARD__ button:disabled{opacity:.65;cursor:default}
+    #__PANEL_CARD__ .msg{color:#725016;margin:6px 0} #__PANEL_CARD__ .feedback{color:var(--green);font-size:12px;min-height:1em}
+    #__PANEL_CARD__ textarea{width:100%;min-width:0} #__PANEL_CARD__ .clip{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+    @container(max-width:430px){#__PANEL_CARD__ header,#__PANEL_CARD__ main{padding:12px}#__PANEL_CARD__ .grid{gap:6px}#__PANEL_CARD__ .tile{padding:8px}#__PANEL_CARD__ h2{font-size:18px}}
+    @media(pointer:coarse){#__PANEL_CARD__ button{min-height:44px}}
+  </style>
+  <header><h2 data-title></h2><div class="tags" data-tags></div></header>
+  <main><p class="identity" data-meta></p><p class="msg" data-detail hidden></p><div class="grid" data-items></div>
+    <footer><button class="primary" type="button" data-open hidden>打开 HTTPS 面板 ↗</button>
+      <button type="button" data-mcp hidden>添加 MCP</button><button type="button" data-retry hidden>重试这次部署</button><span class="feedback" role="status" aria-live="polite"></span></footer>
+    <label data-manual hidden>按系统复制快捷键或长按复制<textarea readonly rows="2"></textarea></label>
+  </main>
+  <script type="application/json" data-model>__PANEL_DATA__</script>
+  <script>
+    (()=>{const root=document.getElementById("__PANEL_CARD__"),q=s=>root.querySelector(s),d=JSON.parse(q("[data-model]").textContent);
+      const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+      const tag=(label,cls)=>q("[data-tags]").append(el("span","tag "+(cls||""),label));
+      const feedback=s=>{q(".feedback").textContent=s}, message=s=>{q("[data-detail]").hidden=false;q("[data-detail]").textContent=s};
+      const failed=d.kind==="failed",existing=d.kind==="existing";
+      q("[data-title]").textContent=failed?"3X-UI 部署未完成":existing?"3X-UI · 已有面板":"3X-UI · 部署结果";
+      tag(d.name);if(d.version)tag(d.version);if(d.distribution)tag(d.distribution);
+      if(failed){tag("未完成","wait");message(d.detail);q("[data-retry]").hidden=false}
+      else{tag(d.incomplete?"检测到安装痕迹":existing?"已检测到安装":"已安装",d.incomplete?"wait":"good");tag(d.running?"运行正常":"服务未运行",d.running?"good":"wait");
+        tag(d.https?"HTTPS 已验证":d.localHttps?"VPS 端 HTTPS 已验证":"HTTPS 待验证",d.https||d.localHttps?"good":"wait");
+        tag(d.public?"公网可访问":d.http?"公网返回 HTTP "+d.http:"公网待验证",d.public?"good":"wait");if(d.renewal)tag("自动续期已启用","good");
+        if(d.incomplete)message("检测到已有文件，但未确认面板完整安装。可先检查 VPS 的现有安装。");
+        else if(d.differentCert)message("公网返回的证书与 VPS 面板使用的证书不同。请检查域名指向或反向代理。");
+        else if(d.missingLeaf)message("公网 TLS 握手成功。VPS 未返回面板证书指纹，面板身份待核实。");
+        else if(existing)message("已保留现有配置。请使用原管理员账号登录。");
+        else if(!d.public)message("面板已安装。可检查云安全组和面板端口的公网入站后再访问。")}
+      q("[data-meta]").textContent=[d.mode+" · "+d.identity,d.port?"面板 "+d.port+"/TCP":"",d.subPort?"订阅 "+d.subPort+"/TCP":"",failed?d.code:""].filter(Boolean).join("　·　");
+      function fallback(value){const a=el("textarea","clip");a.readOnly=true;a.value=value;root.append(a);const prior=document.activeElement;
+        try{a.focus({preventScroll:true});a.select();return document.execCommand("copy")}catch{return false}
+        finally{a.remove();prior?.focus?.({preventScroll:true})}}
+      async function copy(value,label){let copied=false;const policy=document.permissionsPolicy||document.featurePolicy;
+        if(!policy?.allowsFeature||policy.allowsFeature("clipboard-write")){try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);copied=true}}catch{}}
+        if(!copied)copied=fallback(value);
+        const manual=q("[data-manual]");manual.hidden=copied;q("textarea").value=copied?"":value;
+        if(!copied){q("textarea").focus();q("textarea").select()}feedback(copied?"已复制"+label:"请复制已选中的内容。")}
+      function tile(label,value,key){if(!value)return;const section=el("section","tile"+(key==="url"?" main":""));
+        const hidden=key==="password",shown=el("span","value",hidden?"••••••••••••":value),actions=el("div","actions");
+        section.dataset.item=key;section.append(el("h3",null,label),shown,actions);
+        if(hidden){const reveal=el("button",null,"显示");reveal.type="button";reveal.setAttribute("aria-pressed","false");
+          reveal.onclick=()=>{const on=reveal.getAttribute("aria-pressed")!=="true";reveal.setAttribute("aria-pressed",String(on));shown.textContent=on?value:"••••••••••••";reveal.textContent=on?"隐藏":"显示"};actions.append(reveal)}
+        const btn=el("button",null,"复制");btn.type="button";btn.setAttribute("aria-label","复制"+label);
+        btn.onclick=()=>copy(value,label);actions.append(btn);q("[data-items]").append(section)}
+      if(!failed){tile("HTTPS 面板地址",d.url,"url");tile("初始管理员用户名",d.admin,"admin");tile("初始管理员密码",d.password,"password");
+        tile("证书路径",d.cert,"cert");tile("私钥路径",d.key,"key");q("[data-open]").hidden=!d.url||!d.public}
+      const mcp=q("[data-mcp]");if(!failed&&!d.incomplete){mcp.hidden=false;
+        if(d.mcp){tag("MCP · "+d.mcp.alias,"good");mcp.textContent="查看 MCP 连接"}
+        else if(d.mcpNotice){const note=el("p","msg",d.mcpNotice);mcp.closest("footer").before(note)}}
+      async function follow(kind,btn,ref=d.id){const prompt=kind+" · "+ref;
+        if(!window.openai?.sendFollowUpMessage){if(kind==="打开 3X-UI 面板")await copy(d.url,"面板地址");else await copy(prompt,"指令");return}
+        btn.disabled=true;try{await window.openai.sendFollowUpMessage({prompt,title:kind});feedback("已提交")}
+        catch{feedback("提交未完成，可以重试。")}finally{btn.disabled=false}}
+      q("[data-open]").onclick=e=>follow("打开 3X-UI 面板",e.currentTarget);
+      q("[data-retry]").onclick=e=>follow("重试 3X-UI 部署",e.currentTarget);
+      mcp.onclick=()=>d.mcp?follow("查询 3X-UI MCP",mcp,d.mcp.alias):follow("添加 3X-UI MCP",mcp);
+    })();
+  </script>
+</article>

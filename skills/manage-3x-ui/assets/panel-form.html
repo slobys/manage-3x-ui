@@ -1,0 +1,98 @@
+<article id="__PANEL_CARD__" lang="zh-CN" aria-label="部署 3X-UI">
+  <style>
+    #__PANEL_CARD__{--ink:#183b32;--sub:#506b60;--green:#08634d;--line:#cedfd5;box-sizing:border-box;container-type:inline-size;max-width:700px;margin:auto;color:var(--ink);color-scheme:light;background:#fcfefc;border:1px solid var(--line);border-radius:16px;font:14px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;text-align:left}
+    #__PANEL_CARD__ *{box-sizing:border-box} #__PANEL_CARD__ [hidden]{display:none!important}
+    #__PANEL_CARD__ header{padding:15px 20px 12px;border-radius:15px 15px 0 0;background:#eff8f2;border-bottom:1px solid var(--line)}
+    #__PANEL_CARD__ h2{font-family:inherit;font-size:20px;line-height:1.3;font-weight:650;color:var(--ink);margin:0}
+    #__PANEL_CARD__ .tags,#__PANEL_CARD__ .method{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+    #__PANEL_CARD__ .tags{margin-top:6px}
+    #__PANEL_CARD__ .chip{padding:2px 8px;background:#deefe5;color:#195e47;border-radius:6px;font-size:12px}
+    #__PANEL_CARD__ form{margin:0;padding:2px 20px 15px} #__PANEL_CARD__ fieldset{padding:0;border:0;min-width:0;margin:13px 0}
+    #__PANEL_CARD__ legend{padding:0 0 6px;font-weight:650;color:var(--green)}
+    #__PANEL_CARD__ .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+    #__PANEL_CARD__ .field{display:grid;gap:3px;align-content:start;min-width:0;color:var(--ink);font-size:13px}
+    #__PANEL_CARD__ small{font-size:12px;color:var(--sub);font-weight:400}
+    #__PANEL_CARD__ input:not([type=radio]):not([type=checkbox]){width:100%;min-width:0;padding:8px 10px;border:1px solid #b9d1c4;border-radius:8px;background:#fff;color:#183b32;font:inherit;min-height:39px}
+    #__PANEL_CARD__ input::placeholder{color:#63796d;opacity:1}
+    #__PANEL_CARD__ input:focus-visible,#__PANEL_CARD__ button:focus-visible,#__PANEL_CARD__ summary:focus-visible{outline:2px solid #168469;outline-offset:2px}
+    #__PANEL_CARD__ .method{margin:0 0 8px} #__PANEL_CARD__ .method label{position:relative;display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;color:var(--sub);background:#fff;cursor:pointer}
+    #__PANEL_CARD__ .method label:has(:checked){background:#e1f3e9;border-color:#78b49a;color:#105d46}
+    #__PANEL_CARD__ input[type=radio],#__PANEL_CARD__ input[type=checkbox]{accent-color:var(--green);margin:0}
+    #__PANEL_CARD__ .wide{grid-column:1/-1} #__PANEL_CARD__ .policy{padding:9px 11px;border-radius:9px;background:#eff7f1;color:var(--sub);overflow-wrap:anywhere;font-size:12px}
+    #__PANEL_CARD__ .policy strong{color:#145a44} #__PANEL_CARD__ .policy label{display:flex;align-items:center;gap:6px;margin-top:5px}
+    #__PANEL_CARD__ footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px}
+    #__PANEL_CARD__ .go{min-height:42px;background:var(--green);color:white;border:0;border-radius:9px;padding:8px 20px;font:inherit;font-weight:600;cursor:pointer}
+    #__PANEL_CARD__ .go:disabled{opacity:.65;cursor:default} #__PANEL_CARD__ .note{color:var(--sub);font-size:12px}
+    #__PANEL_CARD__ .feedback{margin:6px 0 0;color:#834a19;overflow-wrap:anywhere}
+    #__PANEL_CARD__ textarea{width:100%;resize:vertical}
+    @container(max-width:430px){#__PANEL_CARD__ header{padding:12px}#__PANEL_CARD__ form{padding:1px 12px 12px}#__PANEL_CARD__ .grid{gap:8px}#__PANEL_CARD__ h2{font-size:18px}}
+    @media(pointer:coarse){#__PANEL_CARD__ .go,#__PANEL_CARD__ .method label,#__PANEL_CARD__ input:not([type=radio]):not([type=checkbox]){min-height:44px}#__PANEL_CARD__ input:not([type=radio]):not([type=checkbox]){font-size:16px}}
+  </style>
+  <header><h2>部署 3X-UI</h2><div class="tags"><span class="chip" data-version></span><span class="chip">Debian / Ubuntu</span><span class="chip" data-mode>IP 证书</span></div></header>
+  <form autocomplete="off">
+    <fieldset><legend>服务器</legend><div class="grid">
+      <label class="field"><span>服务器名称 <small>选填</small></span><input name="name" maxlength="80" placeholder="例如 香港 VPS"></label>
+      <label class="field"><span>公网 IPv4 / IPv6</span><input name="ip" required placeholder="服务器公网 IP" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>HTTPS 域名 <small>选填</small></span><input name="domain" placeholder="panel.example.com" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>面板端口</span><input name="panelPort" type="number" min="1" max="65535" value="8443" required></label>
+    </div></fieldset>
+    <fieldset><legend>SSH 登录</legend>
+      <div class="method"><label><input type="radio" name="auth" value="password" checked>密码登录</label><label><input type="radio" name="auth" value="key">本机密钥</label></div>
+      <div class="grid">
+        <label class="field"><span>SSH 用户名</span><input name="sshUser" value="root" required autocapitalize="none" spellcheck="false"></label>
+        <label class="field"><span>SSH 端口</span><input name="sshPort" type="number" min="1" max="65535" required value="22"></label>
+        <label class="field" data-key hidden><span>本机私钥路径 <small>选填</small></span><input name="keyPath" placeholder="留空使用本机 SSH 密钥" spellcheck="false"></label>
+        <label class="field wide" data-auth-field><span data-auth-label>SSH 登录密码</span><input name="sshPassword" type="password" autocomplete="new-password" required></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>面板管理员</legend><div class="grid">
+      <label class="field"><span>管理员用户名</span><input name="admin" autocapitalize="none" placeholder="留空自动生成" spellcheck="false"></label>
+      <label class="field"><span>管理员密码</span><input name="password" type="password" autocomplete="new-password" placeholder="留空自动生成"></label>
+    </div></fieldset>
+    <div class="policy"><strong data-identity aria-live="polite">将为服务器公网 IP 申请证书</strong><br>签发和续期需公网可达 TCP 80。
+      <label><input name="dualSubscriptions" type="checkbox" checked><span>新面板启用 HTTPS 的 Sub 和 Clash 订阅</span></label>
+      <label><input name="ufw" type="checkbox" checked><span>本机 UFW 已启用时，放行 TCP 80、面板及所选订阅端口</span></label>
+      <label><input name="autoMcp" type="checkbox" checked><span data-auto-mcp>部署后自动添加 MCP</span></label></div>
+    <footer><span class="note">SSH 和管理员凭据加密提交。</span><button type="button" class="go">部署 3X-UI</button></footer>
+    <p class="feedback" role="status" aria-live="polite" hidden></p>
+    <label class="field" data-manual hidden>复制加密指令并发回本聊天<textarea readonly rows="3"></textarea></label>
+  </form>
+  <script type="application/json" data-model>__PANEL_DATA__</script>
+  <script>
+    (() => {
+      const root=document.getElementById("__PANEL_CARD__"), q=s=>root.querySelector(s);
+      const model=JSON.parse(q("[data-model]").textContent), form=q("form"), f=form.elements, go=q(".go"), msg=q(".feedback");
+      __SEAL_CARD__
+      const show=text=>{msg.textContent=text;msg.hidden=false};
+      const mode=()=>{const d=f.domain.value.trim(), ip=f.ip.value.trim();q("[data-mode]").textContent=d?"域名证书":"IP 证书";
+        q("[data-identity]").textContent=d?"将为 "+d+" 申请域名证书":ip?"将为 "+ip+" 申请 IP 证书":"将为服务器公网 IP 申请证书"};
+      q("[data-version]").textContent=model.version;
+      q("[data-auto-mcp]").textContent="部署后自动添加到 "+(model.host || "Codex")+" MCP";
+      f.domain.addEventListener("input",mode); f.ip.addEventListener("input",mode);
+      form.addEventListener("change",e=>{if(e.target.name!=="auth")return;
+        const key=f.auth.value==="key"; q("[data-key]").hidden=!key; q("[data-auth-field]").classList.toggle("wide",!key);
+        q("[data-auth-label]").textContent=key?"密钥口令（选填）":"SSH 登录密码"; f.sshPassword.value="";f.sshPassword.required=!key});
+      async function submit(e){e.preventDefault();if(go.disabled||!form.reportValidity())return;
+        const ip=f.ip.value.trim(), domain=f.domain.value.trim(), panelPort=f.panelPort.valueAsNumber, sshPort=f.sshPort.valueAsNumber;
+        if(!/^[0-9a-f:.]+$/i.test(ip)||(!ip.includes(":")&&!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip))){show("请填写服务器的公网 IPv4 或 IPv6。");f.ip.focus();return}
+        if(domain&&(!domain.includes(".")||/[\s/:?#@]/.test(domain))){show("请只填写域名，例如 panel.example.com。");f.domain.focus();return}
+        if(panelPort===sshPort||panelPort===80||sshPort===80){show("SSH、面板和证书验证（80）需要使用不同端口。");return}
+        if(!globalThis.crypto?.subtle){show("请用支持 Web Crypto 的本机浏览器打开这张卡。");return}
+        go.disabled=true;
+        try{
+          const values={name:f.namedItem("name").value,ip,domain,panelPort,sshPort,sshUser:f.sshUser.value.trim(),auth:f.auth.value,
+            sshPassword:f.sshPassword.value,keyPath:f.auth.value==="key"?f.keyPath.value.trim():"",admin:f.admin.value,password:f.password.value,ufw:f.ufw.checked,autoMcp:f.autoMcp.checked,dualSubscriptions:f.dualSubscriptions.checked};
+          const wire=await sealCard(model,values,"部署 3X-UI");
+          const manual=()=>{q("[data-manual]").hidden=false;q("textarea").value=wire;q("textarea").select();show("请发送下方加密指令继续。");go.disabled=false};
+          if(typeof window.openai?.sendFollowUpMessage==="function"){
+            try{await window.openai.sendFollowUpMessage({prompt:wire,title:"提交 3X-UI 部署"});go.textContent="已提交";show("已提交，部署结果将在本聊天中返回。")}
+            catch(err){if(err?.name==="AbortError"){go.disabled=false;show("已取消提交，填写内容已保留。");return}manual()}
+          }else{manual()}
+          f.sshPassword.value="";f.password.value="";
+        }catch{go.disabled=false;show("提交未完成。可检查表单并重新提交。")}
+      }
+      go.addEventListener("click",submit);
+      form.addEventListener("submit",e=>e.preventDefault());
+    })();
+  </script>
+</article>

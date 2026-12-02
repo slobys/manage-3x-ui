@@ -1,0 +1,16 @@
+work/
+outputs/
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.bin
+*.db
+*.sqlite*
+*.pem
+*.key
+3x-ui-credentials/
+.claude/
+.agents/

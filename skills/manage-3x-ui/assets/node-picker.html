@@ -1,0 +1,243 @@
+<article id="__PICKER_ID__" class="node-picker" lang="zh-CN" aria-label="节点选择卡">
+  <style>
+    #__PICKER_ID__ {
+      --ink:#183b32; --muted:#516c61; --accent:#08634d; --wash:#e6f5ee; --line:#d3e2d9;
+      box-sizing:border-box; container-type:inline-size; width:100%; max-width:700px; margin:0 auto;
+      border:1px solid var(--line); border-radius:16px; background:#fcfefc; color:var(--ink); color-scheme:light;
+      font:400 14px/1.45 "Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+      overflow-wrap:anywhere; text-align:left;
+    }
+    #__PICKER_ID__ *, #__PICKER_ID__ *::after, #__PICKER_ID__ *::before { box-sizing:border-box }
+    #__PICKER_ID__ [hidden] { display:none !important }
+    #__PICKER_ID__ h2,#__PICKER_ID__ h3,#__PICKER_ID__ p { margin:0; color:inherit }
+    #__PICKER_ID__ svg { width:16px; height:16px; flex:none; stroke-width:1.7 }
+    #__PICKER_ID__ i[data-lucide] { display:none }
+    #__PICKER_ID__ button { font:inherit; cursor:pointer; color:inherit; margin:0; text-transform:none }
+    #__PICKER_ID__ button:focus-visible,#__PICKER_ID__ label:has(input:focus-visible) {
+      outline:2px solid var(--accent); outline-offset:3px;
+    }
+    #__PICKER_ID__ .np-top { display:flex; align-items:center; gap:11px; padding:15px 22px;
+      background:#eff8f2; border-radius:15px 15px 0 0; border-bottom:1px solid var(--line) }
+    #__PICKER_ID__ .np-region { display:inline-flex; align-items:center; justify-content:center; min-height:30px;
+      padding:4px 10px; max-width:40%; border-radius:8px; background:#d9eee2; color:#145d47; font-size:13px; font-weight:650 }
+    #__PICKER_ID__ h2 { font-size:21px; line-height:1.28; font-weight:650; letter-spacing:-.025em }
+    #__PICKER_ID__ .np-content { padding:14px 22px 17px; display:grid; gap:15px }
+    #__PICKER_ID__ .np-section + .np-section { padding-top:13px; border-top:1px solid var(--line) }
+    #__PICKER_ID__ .np-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex-wrap:wrap }
+    #__PICKER_ID__ h3 { font-size:15px; font-weight:650; line-height:1.4 }
+    #__PICKER_ID__ .np-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; align-items:stretch }
+    #__PICKER_ID__ .np-opt { min-width:0; min-height:37px; padding:7px 10px; display:flex; align-items:center;
+      gap:7px; background:#fff; border:1px solid var(--line); border-radius:9px; cursor:pointer; position:relative;
+      transition:background .14s, border-color .14s; color:var(--ink); line-height:1.3 }
+    #__PICKER_ID__ .np-opt:hover { border-color:#8db8a1; background:#f4faf5 }
+    #__PICKER_ID__ .np-opt:has(input:checked) { background:var(--wash); border-color:#429278; color:#075940 }
+    #__PICKER_ID__ .np-opt input { position:absolute; width:1px; height:1px; margin:0; opacity:0; clip-path:inset(50%) }
+    #__PICKER_ID__ .np-indicator { width:13px; height:13px; border-radius:50%; flex:none; border:1px solid #95aa9e; display:grid; place-items:center }
+    #__PICKER_ID__ .np-opt:has(input:checked) .np-indicator { border-color:var(--accent); background:var(--accent) }
+    #__PICKER_ID__ .np-indicator::after { content:""; width:6px; height:4px; border-left:1.5px solid white; border-bottom:1.5px solid white;
+      transform:translateY(-1px) rotate(-45deg); visibility:hidden }
+    #__PICKER_ID__ .np-opt:has(input:checked) .np-indicator::after { visibility:visible }
+    #__PICKER_ID__ .np-label { min-width:0; overflow-wrap:anywhere; font-size:13px; font-weight:550 }
+    #__PICKER_ID__ .np-detail { margin-inline-start:auto; font-size:11px; color:var(--muted); text-align:right; flex-shrink:0;
+      font-variant-numeric:tabular-nums; max-width:44% }
+    #__PICKER_ID__ .np-preset { display:grid; grid-template-columns:13px minmax(0,1fr); align-content:start;
+      row-gap:4px; padding:10px }
+    #__PICKER_ID__ .np-preset .np-indicator { grid-column:1; grid-row:1 }
+    #__PICKER_ID__ .np-preset .np-label { grid-column:2; grid-row:1; display:flex; align-items:center; gap:4px 7px; flex-wrap:wrap }
+    #__PICKER_ID__ .np-preset .np-detail { grid-column:2; margin:0; max-width:none; text-align:left; line-height:1.45 }
+    #__PICKER_ID__ .np-recommended { font-weight:600; font-size:11px; color:#116549; background:#d5ecde; border-radius:4px; padding:1px 5px; white-space:nowrap }
+    #__PICKER_ID__ .np-more::after { content:""; display:inline-block; height:6px; width:6px;
+      margin:0 2px 3px 3px; border-right:1px solid; border-bottom:1px solid; transform:rotate(45deg) }
+    #__PICKER_ID__ .np-more[aria-expanded="true"]::after { transform:rotate(225deg); margin-bottom:-3px }
+    #__PICKER_ID__ .np-fixed { display:flex; align-items:center; gap:7px; color:var(--accent); font-size:13px; font-weight:550 }
+    #__PICKER_ID__ .np-tools { display:flex; align-items:center; gap:9px; margin-left:auto }
+    #__PICKER_ID__ .np-quiet { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:30px;
+      border:0; padding:2px 4px; border-radius:6px; background:transparent; color:var(--muted); font-size:12px }
+    #__PICKER_ID__ .np-quiet:hover { color:var(--accent); background:var(--wash) }
+    #__PICKER_ID__ .np-quiet svg,#__PICKER_ID__ .np-quiet i { width:13px; height:13px }
+    #__PICKER_ID__ .np-new { color:var(--accent) }
+    #__PICKER_ID__ .np-new[aria-pressed="true"] { color:#fff; background:var(--accent); padding-inline:7px }
+    #__PICKER_ID__ .np-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 12px;
+      padding:11px 22px; background:#f4f9f5; border-top:1px solid var(--line); border-radius:0 0 15px 15px }
+    #__PICKER_ID__ .np-summary { color:var(--muted); font-size:12px; flex:1 1 90px; min-width:0 }
+    #__PICKER_ID__ .np-actions { display:flex; align-items:center; gap:10px; margin-left:auto }
+    #__PICKER_ID__ .np-submit { display:inline-flex; align-items:center; gap:8px; justify-content:center; min-height:36px; padding:7px 13px;
+      border:1px solid transparent; border-radius:8px; background:var(--accent); color:#fff; font-size:13px; font-weight:600 }
+    #__PICKER_ID__ .np-submit:hover { background:#064c3c }
+    #__PICKER_ID__ .np-submit:disabled { background:#dfe9e2; color:#53685b; cursor:default }
+    #__PICKER_ID__ .np-notice { color:#704c18; font-size:12px; padding:0 22px 12px }
+    #__PICKER_ID__ .np-recovery { margin:0 22px 12px }
+    #__PICKER_ID__ textarea { width:100%; font:inherit; resize:vertical }
+    @container (max-width:430px) {
+      #__PICKER_ID__ .np-top { padding:13px; gap:10px }
+      #__PICKER_ID__ h2 { font-size:19px }
+      #__PICKER_ID__ .np-content { padding:12px; gap:11px }
+      #__PICKER_ID__ .np-pair { gap:5px 6px }
+      #__PICKER_ID__ .np-opt { padding:6px; gap:5px }
+      #__PICKER_ID__ .np-account { display:grid; grid-template-columns:13px minmax(0,1fr); gap:2px 5px }
+      #__PICKER_ID__ .np-account .np-indicator { grid-row:1 / 3 }
+      #__PICKER_ID__ .np-account .np-detail { grid-column:2; margin:0; max-width:none; text-align:left }
+      #__PICKER_ID__ .np-footer { padding:9px 12px }
+    }
+    @media (pointer:coarse) {
+      #__PICKER_ID__ .np-opt,#__PICKER_ID__ .np-quiet,#__PICKER_ID__ .np-submit { min-height:44px }
+    }
+    @media (prefers-reduced-motion:reduce) { #__PICKER_ID__ .np-opt { transition:none } }
+  </style>
+  <header class="np-top">
+    <h2 data-part="title"></h2><span class="np-region" data-part="region"></span>
+  </header>
+  <div class="np-content">
+    <section class="np-section" aria-label="连接方案">
+      <div class="np-heading"><h3>连接方案</h3><button type="button" class="np-quiet np-more" data-part="more"
+        aria-controls="__PICKER_ID__-profiles" aria-expanded="false" hidden>更多方案</button></div>
+      <div id="__PICKER_ID__-profiles" data-part="profiles" class="np-pair"></div>
+    </section>
+    <section class="np-section" aria-label="客户端">
+      <div class="np-heading"><h3>客户端</h3><div class="np-tools" data-part="clientTools">
+        <button type="button" class="np-quiet" data-part="refresh"><i data-lucide="refresh-cw" aria-hidden="true"></i>刷新</button>
+        <button type="button" class="np-quiet np-new" data-part="newClient" aria-pressed="false"><i data-lucide="plus" aria-hidden="true"></i>新建独立客户端</button>
+      </div></div>
+      <div data-part="clients" class="np-pair"></div>
+    </section>
+  </div>
+  <p data-part="notice" class="np-notice" role="status" hidden></p>
+  <div data-part="recovery" class="np-recovery" hidden>
+    <textarea aria-label="可发送到当前聊天的选择" readonly rows="3"></textarea>
+    <button type="button" class="np-quiet" data-part="copy">复制选择</button>
+  </div>
+  <footer class="np-footer"><span class="np-summary" aria-live="polite" data-part="summary"></span>
+    <div class="np-actions"><button type="button" class="np-quiet" data-part="cancel">取消</button>
+      <button type="button" class="np-submit" data-part="submit" disabled><span data-part="submitText">创建节点</span><i data-lucide="arrow-right" aria-hidden="true"></i></button>
+    </div>
+  </footer>
+  <script type="application/json" data-part="model">__PUBLIC_MODEL__</script>
+  <script>
+  (() => {
+    const root=document.getElementById("__PICKER_ID__");
+    const el=name=>root.querySelector('[data-part="'+name+'"]');
+    const data=JSON.parse(el("model").textContent);
+    const fixedProfile=data.profiles.length===1 || (!data.preview && data.profile!==null);
+    const fixedClient=!data.preview && data.client!==null;
+    const initialProfile=data.profile ?? data.recommended ?? (data.profiles.length===1?data.profiles[0].key:null);
+    let profile=initialProfile, client=data.client, busy=false, expanded=false;
+    const selectedProfile=()=>data.profiles.find(p=>p.key===profile);
+    const selectedClient=()=>data.clients.find(c=>c.number===client);
+    const hasClient=()=>client===0 || !!selectedClient();
+    const accountName=()=>client===0?"新建独立客户端":selectedClient()?.name;
+    const span=(cls,text)=>{const n=document.createElement("span");n.className=cls;n.textContent=text;return n;};
+    function notice(message) {
+      el("notice").textContent=message;el("notice").hidden=!message;
+    }
+    function persist() {
+      const host=window.openai;
+      if (typeof host?.setWidgetState==="function") {
+        Promise.resolve().then(()=>host.setWidgetState({privateContent:{card:root.id,profile,client},modelContent:null})).catch(()=>{});
+      }
+    }
+    function update() {
+      const compact=new Set([data.recommended,profile,...data.profiles.map(p=>p.key)].filter(Boolean));
+      const visible=[...compact].slice(0,2);
+      for (const input of root.querySelectorAll('input[type="radio"]')) {
+        if(input.name===root.id+"-protocol") {
+          input.checked=input.value===profile;
+          input.parentElement.hidden=!expanded && !visible.includes(input.value);
+        } else input.checked=Number(input.value)===client;
+      }
+      el("more").hidden=fixedProfile || data.profiles.length<=2;
+      el("more").setAttribute("aria-expanded",String(expanded));
+      el("more").textContent=expanded?"收起方案":"更多方案（"+Math.max(0,data.profiles.length-2)+"）";
+      el("newClient").setAttribute("aria-pressed",String(client===0));
+      const p=selectedProfile(), ready=p && hasClient();
+      el("submit").disabled=!ready || busy;
+      el("summary").textContent=ready?p.title+"  /  "+accountName():p?"请选择客户端":hasClient()?"请选择连接方案":"请选择方案和客户端";
+    }
+    function select(field,value) {
+      if (field==="protocol") profile=value; else client=value;
+      el("recovery").hidden=true;notice("");update();persist();
+    }
+    function option(field,value,title,detail,accessible) {
+      const label=document.createElement("label");
+      label.className="np-opt"+(field==="client"?" np-account":"");
+      const input=document.createElement("input");
+      input.type="radio";input.name=root.id+"-"+field;input.value=String(value);input.setAttribute("aria-label",accessible);
+      input.addEventListener("change",()=>select(field,value));
+      const indicator=span("np-indicator","");indicator.setAttribute("aria-hidden","true");
+      label.append(input,indicator,span("np-label",title));
+      if(detail) label.append(span("np-detail",detail));
+      return label;
+    }
+    function profiles() {
+      const grid=el("profiles");
+      if(fixedProfile) {
+        grid.className="np-fixed";
+        grid.textContent=selectedProfile().combination;
+        return;
+      }
+      for(const p of data.profiles) {
+        const recommended=p.key===data.recommended;
+        const tile=option("protocol",p.key,p.title,p.combination,p.title+(recommended?"，推荐":"")+"，"+p.combination);
+        tile.classList.add("np-preset");
+        if(recommended) tile.querySelector(".np-label").append(span("np-recommended","推荐"));
+        grid.append(tile);
+      }
+    }
+    function clients() {
+      if(fixedClient) {
+        el("clients").className="np-fixed";el("clients").textContent=accountName();el("clientTools").hidden=true;return;
+      }
+      for(const c of data.clients) {
+        const count=c.count===0?"未绑定":c.count+" 个节点";
+        const detail=c.status==="可用"?count:count+" · "+c.status;
+        el("clients").append(option("client",c.number,c.name,detail,c.name+"，"+detail));
+      }
+      if(!data.clients.length) el("clients").append(span("np-summary","暂无已有客户端"));
+    }
+    function message(action) {
+      const parts=[action+" · "+data.subject],p=selectedProfile();
+      if(action!=="取消创建" && p) parts.push("协议 · "+p.label);
+      if(action==="创建节点") parts.push("客户端 · "+(client===0?accountName():client+" · "+accountName()));
+      return parts.join("\n");
+    }
+    async function send(action) {
+      if(busy || (action==="创建节点" && (!selectedProfile() || !hasClient()))) return;
+      if(data.preview) {
+        if(action==="取消创建") {profile=initialProfile;client=data.client;expanded=false;update();persist();notice("");}
+        else notice(action==="刷新客户端"?"已刷新示例列表":"已预览："+selectedProfile().label+" / "+accountName());
+        return;
+      }
+      const prompt=message(action),host=window.openai;
+      busy=true;update();el("recovery").hidden=true;
+      try {
+        if(typeof host?.sendFollowUpMessage!=="function") throw Error("bridge unavailable");
+        await host.sendFollowUpMessage({prompt,title:action+" · "+data.subject});
+        notice("请在当前聊天中查看提交结果。");
+      } catch(error) {
+        if(error?.name==="AbortError") notice("已取消发送，选择已保留。");
+        else {el("recovery").hidden=false;el("recovery").querySelector("textarea").value=prompt;notice("可复制选择并发送到当前聊天。");}
+      } finally {busy=false;update();}
+    }
+    function restore(saved) {
+      const draft=saved?.privateContent;
+      if(draft?.card!==root.id) return;
+      if(!fixedProfile && (draft.profile===null || data.profiles.some(p=>p.key===draft.profile))) profile=draft.profile ?? initialProfile;
+      if(!fixedClient && (draft.client===null || draft.client===0 || data.clients.some(c=>c.number===draft.client))) client=draft.client;
+      update();
+    }
+    el("title").textContent="新建 "+data.family+" 节点";el("region").textContent=data.region;
+    if(data.preview) {el("submitText").textContent="预览选择";el("cancel").textContent="重置";}
+    profiles();clients();notice(data.notice);update();restore(window.openai?.widgetState);
+    window.addEventListener("openai:set_globals",e=>restore(e.detail?.globals?.widgetState));
+    el("more").addEventListener("click",()=>{expanded=!expanded;update();});
+    el("newClient").addEventListener("click",()=>select("client",0));
+    el("refresh").addEventListener("click",()=>send("刷新客户端"));
+    el("cancel").addEventListener("click",()=>send("取消创建"));
+    el("submit").addEventListener("click",()=>send("创建节点"));
+    el("copy").addEventListener("click",async()=>{
+      const box=el("recovery").querySelector("textarea");
+      try { await navigator.clipboard.writeText(box.value);notice("已复制选择。"); }
+      catch {box.focus();box.select();notice("已选中选择内容，可直接复制。");}
+    });
+  })();
+  </script>
+</article>
