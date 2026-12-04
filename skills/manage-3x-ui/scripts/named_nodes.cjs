@@ -7,6 +7,7 @@ const {createInterface} = require("node:readline");
 const {panelApi,run} = require("./fast_hy2.cjs");
 const {unpack} = require("./panel.cjs");
 const {routes} = require("./node_routes.cjs");
+const routeCards = require("./xray_route_cards.cjs");
 const runtime = require("./runtime.cjs");
 
 // One stdio worker owns the credential and the MCP session for this invocation.
@@ -61,7 +62,8 @@ function publicResult(result,plain=false) {
 async function execute(input,context,transport=worker) {
   const {connection:requested,format,...req}=input;
   if(format!==undefined && !["card","text"].includes(format)) throw new Error("请选择卡片或纯文本回执");
-  if(!["create","confirm","list_clients","verify","benchmark","deliver","receipt_text","status","routes","route_preview","route_apply"].includes(req.mode))
+  if(!["create","confirm","list_clients","verify","benchmark","deliver","receipt_text","status","routes","route_preview","route_apply",
+    "route_form","route_submit"].includes(req.mode))
     throw new Error("未知的面板快速操作");
   const io=transport(context.workspace || process.cwd()), started=Date.now();
   const local=async(action,payload)=>{
@@ -74,6 +76,12 @@ async function execute(input,context,transport=worker) {
   try {
     let name=requested;
     if(req.mode==="receipt_text") return await io.call("receipt_text",{id:req.id,threadKey:context.threadKey});
+    let routeSubmission;
+    if(req.mode==="route_submit") {
+      routeSubmission=await io.call("xray_route_open",{wire:req.cardReply,thread:context.threadKey});
+      if(name && name!==routeSubmission.binding.name) throw new Error("请通过原表单绑定的面板继续");
+      name=routeSubmission.binding.name;
+    }
     if(req.mode==="confirm") {
       const route=await local("route",{cardReply:req.cardReply,menuId:req.menuId});
       if(name && name!==(route.connection || "3x-ui")) throw new Error("请通过原选择卡绑定的面板连接继续");
@@ -105,6 +113,8 @@ async function execute(input,context,transport=worker) {
       const result=await routes(req,api);
       return {...result,elapsedMs:Date.now()-started};
     }
+    if(req.mode==="route_form") return routeCards.offer(api,io,name,context.threadKey);
+    if(req.mode==="route_submit") return routeCards.submit(api,io,routeSubmission);
     const result=await run(req,api,local,undefined,useDirectory?undefined:connection);
     if(req.mode==="confirm" && (result.receiptPath || result.fallbackId))
       await io.call("remember_receipt",result);
@@ -114,7 +124,7 @@ async function execute(input,context,transport=worker) {
 
 function inChat(host, request) {
   const meta=host.requestMeta["x-codex-turn-metadata"] || {};
-  return execute(request,{workspace:runtime.workspace("codex",host.cwd),threadKey:meta.thread_id || host.requestMeta.threadId,turnKey:meta.turn_id});
+  return execute(request,{workspace:host.cwd,threadKey:meta.thread_id || host.requestMeta.threadId,turnKey:meta.turn_id});
 }
 
 module.exports={execute,inChat};

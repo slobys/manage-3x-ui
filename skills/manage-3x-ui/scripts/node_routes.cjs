@@ -36,6 +36,8 @@ async function routes(request,api) {
   const running=()=>api("get_xray_config",{kind:"running"});
   const [first,runtime]=await Promise.all([template(),running()]);
   check(Array.isArray(runtime?.outbounds) && Array.isArray(runtime?.inbounds),"目标实例未返回运行中配置");
+  if(request.expectedTemplate && !isDeepStrictEqual(snapshot(first),request.expectedTemplate))
+    return {status:"stale",reason:"读取后模板已变化，请重新打开分流表单",wrote:false};
   const cfg=snapshot(first).xraySetting, existing=cfg.routing?.rules || [];
   const outboundTags=tags(runtime.outbounds), inboundTags=tags(runtime.inbounds);
   if(request.mode==="routes") return {outboundTags,inboundTags,balancerTags:tags(cfg.routing?.balancers),rules:cleanRules(existing)};

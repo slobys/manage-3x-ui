@@ -164,8 +164,8 @@ class ConnectTests(unittest.TestCase):
             info={"kind":"created","running":True,"port":8443,"cert":"cert","path":"/entry/"}
             ready=dict(self.verified,alias="trial",managed=True,codexTools=44)
             with patch.object(onboard,"attach",return_value=ready) as attach,patch.object(panel_deploy,"remote",return_value=info),patch.object(panel_deploy,"public_https",return_value={"public":True,"https":True}):
-                panel_deploy.process(self.root,"submit",wire,self.root)
-                panel_deploy.process(self.root,"submit",wire,self.root)
+                panel_deploy.process(self.root,"submit",wire)
+                panel_deploy.process(self.root,"submit",wire)
             self.assertEqual(attach.call_count,int(choice))
             saved=deploy_form.read_private(self.root/model["id"]/"result.bin")
             self.assertNotIn("autoMcpPending",saved)

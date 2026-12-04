@@ -8,8 +8,8 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $pythonCmd = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-$dataDir = if ($env:XUI_DATA_HOME) { $env:XUI_DATA_HOME } else { Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) 'manage-3x-ui' }
-$candidates = @($env:XUI_DEPLOY_PYTHON, $env:XUI_PYTHON, (Join-Path $dataDir 'venv/Scripts/python.exe'), $pythonCmd.Source)
+$documents = [Environment]::GetFolderPath("MyDocuments")
+$candidates = @($env:XUI_DEPLOY_PYTHON, $pythonCmd.Source, (Join-Path $documents 'ChatGPT/NetDeploy AI/.venv/Scripts/python.exe'))
 $runtime = $null
 $required = if ($Mode -in @('submit','retry')) { "('cryptography','paramiko')" } else { "('cryptography',)" }
 foreach ($candidate in $candidates) {

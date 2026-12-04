@@ -1,0 +1,166 @@
+<article id="__PANEL_CARD__" class="sr-result" lang="zh-CN" aria-labelledby="__PANEL_CARD__-title">
+  <style>
+    #__PANEL_CARD__ {
+      color-scheme: light dark; box-sizing: border-box; width: 100%; max-width: 700px; margin-inline: auto;
+      --ink: light-dark(#183e33, #e6f3ed); --muted: light-dark(#4d695f, #a8c4b7);
+      --paper: light-dark(#fbfefc, #14221d); --strip: light-dark(#edf7f0, #1c3228);
+      --line: light-dark(#c8dbd0, #3a5649); --accent: light-dark(#087253, #8fdec0);
+      --node: light-dark(#fff, #182b23); --lane: light-dark(#698679, #9ab5a8);
+      border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+      background: var(--paper); color: var(--ink);
+      font: 400 14px/1.46 "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      container-type: inline-size;
+    }
+    #__PANEL_CARD__ * { box-sizing: border-box; }
+    #__PANEL_CARD__ [hidden] { display: none !important; }
+    #__PANEL_CARD__ :is(h2, h3, p, dl, dd) { margin: 0; }
+    #__PANEL_CARD__ header { padding: 14px 96px 14px 18px; border-bottom: 1px solid var(--line); background: var(--strip); }
+    #__PANEL_CARD__ h2 { font-size: 21px; line-height: 1.3; }
+    #__PANEL_CARD__ h3 { font-size: 15px; }
+    #__PANEL_CARD__ small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    #__PANEL_CARD__ .fields { padding: 13px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; }
+    #__PANEL_CARD__ .field { min-width: 0; display: grid; gap: 4px; }
+    #__PANEL_CARD__ .field dt { color: var(--muted); }
+    #__PANEL_CARD__ .field dd { padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px;
+      background: var(--node); overflow-wrap: anywhere; }
+    #__PANEL_CARD__ .canvas { border-top: 1px solid var(--line); padding: 13px 18px 15px; display: grid; gap: 12px; }
+    #__PANEL_CARD__ .row-label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    #__PANEL_CARD__ .lane { display: grid; gap: 5px; color: var(--accent); }
+    #__PANEL_CARD__ .lane.control { color: var(--lane); }
+    #__PANEL_CARD__ .flow { display: grid; grid-template-columns: minmax(0,1fr) 34px minmax(0,1fr) 34px minmax(0,1fr); align-items: stretch; }
+    #__PANEL_CARD__ .station { min-width: 0; overflow-wrap: anywhere; padding: 8px 9px;
+      border: 1px solid var(--line); border-radius: 9px; background: var(--node); color: var(--ink); }
+    #__PANEL_CARD__ .station.endpoint { border-color: color-mix(in srgb, currentColor 26%, var(--line)); background: var(--strip); }
+    #__PANEL_CARD__ .station-label { color: var(--muted); display: flex; gap: 5px; align-items: center; }
+    #__PANEL_CARD__ .station p { margin-top: 3px; }
+    #__PANEL_CARD__ .station small + p + small { display: block; margin-top: 2px; }
+    #__PANEL_CARD__ .pipe { position: relative; align-self: center; height: 2px; margin: 0 5px; background: currentColor; }
+    #__PANEL_CARD__ .pipe::after { content: ""; position: absolute; right: 0; top: -2px;
+      border-top: 2px solid currentColor; border-right: 2px solid currentColor; width: 5px; height: 5px; transform: rotate(45deg); }
+    #__PANEL_CARD__ .packet {
+      position: absolute; top: -2.5px; left: 0; width: 7px; height: 7px; opacity: 0;
+      border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor;
+      animation: __PANEL_CARD__-horizontal 1.35s linear infinite;
+    }
+    #__PANEL_CARD__ .flow .pipe:nth-child(4) .packet { animation-delay: -.52s; }
+    #__PANEL_CARD__ .control .flow .pipe:nth-child(2) .packet { animation-delay: -.27s; }
+    #__PANEL_CARD__ .control .flow .pipe:nth-child(4) .packet { animation-delay: -.79s; }
+    #__PANEL_CARD__ .canvas[data-paused] .packet { animation-play-state: paused; }
+    @keyframes __PANEL_CARD__-horizontal {
+      from { left: 0; opacity: 0 } 16%, 83% { opacity: 1 } to { left: calc(100% - 4px); opacity: 0 }
+    }
+    @keyframes __PANEL_CARD__-vertical {
+      from { top: 0; opacity: 0 } 14%, 80% { opacity: 1 } to { top: calc(100% - 4px); opacity: 0 }
+    }
+    #__PANEL_CARD__ button { min-height: 32px; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--line);
+      color: var(--accent); background: var(--node); font: inherit; }
+    #__PANEL_CARD__ .technical { padding: 9px 18px 12px; border-top: 1px solid var(--line); color: var(--muted); }
+    #__PANEL_CARD__ .technical summary { width: fit-content; }
+    #__PANEL_CARD__ .technical dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; padding-top: 8px; }
+    @container (max-width: 470px) {
+      #__PANEL_CARD__ .flow { grid-template-columns: 1fr; justify-items: stretch; }
+      #__PANEL_CARD__ .pipe { width: 2px; height: 16px; margin: 2px auto; }
+      #__PANEL_CARD__ .pipe::after { transform: rotate(135deg); top: auto; bottom: 0; right: -2px; }
+      #__PANEL_CARD__ .packet { left: -2.5px; animation-name: __PANEL_CARD__-vertical; }
+      #__PANEL_CARD__ :is(.fields, .canvas, .technical) { padding-inline: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #__PANEL_CARD__ .packet { display: none; animation: none; }
+      #__PANEL_CARD__ button[data-part=animation] { display: none; }
+    }
+  </style>
+  <header>
+    <h2 id="__PANEL_CARD__-title" data-part="title">S-UI · 分流结果</h2>
+    <small data-part="state"></small>
+  </header>
+  <dl class="fields" aria-label="已应用规则">
+    <div class="field"><dt data-part="condition-label">哪个用户使用</dt><dd data-part="condition"></dd></div>
+    <div class="field"><dt>从哪里出去</dt><dd data-part="outbound"></dd></div>
+    <div class="field"><dt>哪些节点使用</dt><dd data-part="inbounds"></dd></div>
+    <div class="field"><dt>分流方式</dt><dd data-part="rule-type"></dd></div>
+  </dl>
+  <section class="canvas" data-part="canvas" aria-labelledby="__PANEL_CARD__-flow">
+    <div class="row-label">
+      <h3 id="__PANEL_CARD__-flow">流量怎么走</h3>
+      <button type="button" class="cursor-interaction" data-part="animation">暂停动画</button>
+    </div>
+    <div class="lane" aria-label="符合这条规则的连接">
+      <small data-part="target-status"></small>
+      <div class="flow">
+        <div class="station"><small class="station-label"><i data-lucide="log-in" aria-hidden="true"></i>连接节点</small>
+          <p data-part="target-node"></p><small data-part="target-user"></small></div>
+        <span class="pipe" aria-hidden="true"><span class="packet"></span></span>
+        <div class="station"><small class="station-label"><i data-lucide="route" aria-hidden="true"></i><span data-part="target-panel">S-UI</span></small>
+          <p>走指定出口</p></div>
+        <span class="pipe" aria-hidden="true"><span class="packet"></span></span>
+        <div class="station endpoint"><small class="station-label"><i data-lucide="globe" aria-hidden="true"></i>上网出口</small>
+          <p data-part="target-exit"></p></div>
+      </div>
+    </div>
+    <div class="lane control" data-part="control" aria-label="不符合这条规则的连接" hidden>
+      <small data-part="control-status"></small>
+      <div class="flow">
+        <div class="station"><small class="station-label"><i data-lucide="log-in" aria-hidden="true"></i>连接节点</small>
+          <p data-part="control-node"></p><small data-part="control-user"></small></div>
+        <span class="pipe" aria-hidden="true"><span class="packet"></span></span>
+        <div class="station"><small class="station-label"><i data-lucide="route" aria-hidden="true"></i><span data-part="control-panel">S-UI</span></small>
+          <p>按原来的规则走</p></div>
+        <span class="pipe" aria-hidden="true"><span class="packet"></span></span>
+        <div class="station endpoint"><small class="station-label"><i data-lucide="globe" aria-hidden="true"></i>上网出口</small>
+          <p data-part="control-exit"></p></div>
+      </div>
+    </div>
+  </section>
+  <details class="technical">
+    <summary class="cursor-interaction">技术详情</summary>
+    <dl>
+      <dt>面板里的位置</dt><dd data-part="order"></dd>
+      <dt data-part="delay-label">出口连通性测试</dt><dd data-part="delay"></dd>
+      <dt data-part="samples-label">客户端测试</dt><dd data-part="samples"></dd>
+    </dl>
+  </details>
+  <script type="application/json" data-part="data">__PANEL_DATA__</script>
+  <script>
+    (() => {
+      const root = document.getElementById("__PANEL_CARD__");
+      const part = name => root.querySelector('[data-part="' + name + '"]');
+      const model = JSON.parse(part("data").textContent);
+      const panel = model.panel || "S-UI";
+      part("title").textContent = panel + " · 分流结果";
+      part("target-panel").textContent = part("control-panel").textContent = panel;
+      const withCountry = [model.target.country, model.outbound].filter(Boolean).join(" · ");
+      part("state").textContent = model.configVerified ? "已应用" : "规则状态待核对";
+      for (const name of ["condition", "inbounds", "order"]) part(name).textContent = model[name];
+      if (model.byDomain) part("condition-label").textContent = "哪些网站走这个出口";
+      part("outbound").textContent = withCountry;
+      part("rule-type").textContent = model.byDomain ? "按网站指定出口" : "按用户指定出口";
+      function showLane(name, sample, outbound) {
+        part(name + "-node").textContent = sample.node;
+        part(name + "-user").textContent = sample.user || "";
+        part(name + "-exit").textContent = outbound || sample.country || "出口地区待确认";
+        const label = name === "target" ? "符合这条规则" : "其他连接的对照";
+        const routing = sample.routeCheck === true ? " · 核心选路通过" : sample.routeCheck === false ? " · 选路待核对" : "";
+        part(name + "-status").textContent = label + routing + (sample.verified ? " · 实测可用" : " · 连接待实测");
+      }
+      showLane("target", model.target, withCountry);
+      if (model.control) {
+        showLane("control", model.control, "");
+        part("control").hidden = false;
+      }
+      const hasDelay = Number.isFinite(model.delayMs);
+      part("delay").textContent = hasDelay ? model.delayMs + " ms" : "";
+      part("delay-label").hidden = part("delay").hidden = !hasDelay;
+      const samples = [["目标连接", model.target], ["对照连接", model.control]]
+        .filter(([, sample]) => sample?.httpStatus)
+        .map(([name, sample]) => name + " HTTP " + sample.httpStatus);
+      part("samples").textContent = samples.join(" · ");
+      part("samples-label").hidden = part("samples").hidden = !samples.length;
+      const canvas = part("canvas");
+      const button = part("animation");
+      button.addEventListener("click", () => {
+        const paused = canvas.toggleAttribute("data-paused");
+        button.textContent = paused ? "继续动画" : "暂停动画";
+      });
+    })();
+  </script>
+</article>

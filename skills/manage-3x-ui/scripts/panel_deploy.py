@@ -4,6 +4,7 @@ import base64
 import contextlib
 import hashlib
 import http.client
+from http.cookiejar import CookieJar
 import ipaddress
 import json
 import os
@@ -16,14 +17,14 @@ import webbrowser
 import zlib
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
+from urllib.request import Request
 
-from deploy_form import new_form, open_form, private_dir, read_private, render, save_private, split_wire
+from deploy_form import PANELS, open_form, panel_form, private_dir, read_private, render, save_private, split_wire
 
 
 ERRORS = {
     "DNS":"域名的 A / AAAA 记录尚未指向填写的服务器 IP。请核对 DNS 后重试。",
     "SSH_AUTH":"SSH 身份验证失败，请核对 SSH 账号、密码或本机密钥。",
-    "SSH_PIN":"SSH 主机密钥与已有记录不一致。请先通过主机控制台核对指纹。",
     "SSH_CONNECT":"无法建立 SSH 连接，请核对服务器 IP、SSH 端口和入站规则。",
     "KEY_FILE":"无法读取指定的本机 SSH 私钥，请检查路径、格式或口令。",
     "ROOT_SYSTEMD":"需要运行 systemd 的服务器，以及 root 或可免密 sudo 的 SSH 用户。",
@@ -47,6 +48,12 @@ ERRORS = {
     "REMOTE_IO":"远端执行或读取部署记录失败。","SSH_INTERRUPTED":"SSH 执行中断，重试会先复查同一任务。",
     "PRIOR_OPERATION":"这台 VPS 留有另一张卡的未完成部署，请从原卡重试。",
     "LOCAL_IO":"本机部署运行环境或私有记录不可用。",
+    "OTHER_PANEL":"检测到可能冲突的面板。请为此次部署使用另一台干净的 VPS。",
+    "HIDDIFY_PLATFORM":"Hiddify Manager 支持 Ubuntu 22.04 / 24.04 / 26.04（amd64 或 arm64）。",
+    "HIDDIFY_PORT":"Hiddify 需要 UDP 443 和本机 TCP 9000；其中一个端口已有监听，请使用干净的 VPS。",
+    "HIDDIFY_INSTALL":"Hiddify 官方安装器未正常结束。可检查 VPS 上 /opt/hiddify-manager/data/log/ 中的安装日志，再用原卡重试。",
+    "HIDDIFY_HEALTH":"未同时确认 Hiddify 的版本、面板服务、代理入口服务和官方管理员链接。可检查 VPS 上的 Hiddify 日志后重试。",
+    "HIDDIFY_CERT":"Hiddify 尚未为所选地址提供可信证书。请检查公网 TCP 80、域名解析（如填写）和面板证书状态，再重试原任务。",
 }
 
 
@@ -65,26 +72,12 @@ def check_dns(d):
         raise DeployError("DNS")
 
 
-def connect(d, pins):
+def connect(d):
     import paramiko
     client = paramiko.SSHClient()
-    client.load_system_host_keys()
-    hostname = d["ip"] if d["sshPort"]==22 else "["+d["ip"]+"]:"+str(d["sshPort"])
-    pin = private_dir(pins) / (hashlib.sha256(hostname.encode()).hexdigest()+".pub")
-    if pin.exists():
-        client.load_host_keys(str(pin))
-
-    class RememberFirstKey(paramiko.MissingHostKeyPolicy):
-        def missing_host_key(self, client, host, key):
-            entry = host+" "+key.get_name()+" "+key.get_base64()+"\n"
-            try:
-                with pin.open("x",encoding="ascii") as out:
-                    out.write(entry)
-            except FileExistsError:
-                if pin.read_text().strip()!=entry.strip():
-                    raise DeployError("SSH_PIN")
-
-    client.set_missing_host_key_policy(RememberFirstKey())
+    # A deployment trusts the key presented on this connection only. With no
+    # host-key files loaded, AutoAddPolicy cannot read or write a disk cache.
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     options = {"allow_agent":False,"look_for_keys":False}
     if d["auth"]=="password":
         options["password"] = d["sshPassword"]
@@ -101,25 +94,34 @@ def connect(d, pins):
         client.close()
         if isinstance(exc,DeployError):
             raise
-        if isinstance(exc,paramiko.BadHostKeyException):
-            raise DeployError("SSH_PIN") from None
         if isinstance(exc,paramiko.AuthenticationException):
             raise DeployError("SSH_AUTH") from None
         raise DeployError("KEY_FILE" if d["keyPath"] and isinstance(exc,paramiko.SSHException) else "SSH_CONNECT") from None
     return client
 
 
-def remote(d, token, pins):
+def remote(d, token):
     check_dns(d)
-    payload = {k:d[k] for k in ("ip","domain","panelPort","admin","password","ufw")}
-    payload.update(id=token,dualSubscriptions=d.get("dualSubscriptions",False))
-    source = Path(__file__).with_name("deploy_remote.py").read_bytes()
+    panel=d.get("panel","3x-ui")
+    payload={k:d[k] for k in ("ip","domain","panelPort","ufw")}
+    payload.update(id=token,panel=panel)
+    source=Path(__file__).with_name("deploy_remote.py").read_bytes()
+    if panel=="3x-ui":
+        payload.update(admin=d["admin"],password=d["password"],dualSubscriptions=d.get("dualSubscriptions",False))
+    else:
+        worker=Path(__file__).with_name("deploy_extra_remote.py").read_bytes()
+        source=("import sys,types\ncore=types.ModuleType('deploy_remote')\nsys.modules[core.__name__]=core\n"
+                f"exec(compile({source!r},'deploy_remote.py','exec'),core.__dict__)\n"
+                f"exec(compile({worker!r},'deploy_extra_remote.py','exec'))\n").encode()
+        if panel=="s-ui":
+            import bcrypt
+            payload.update(admin=d["admin"],adminHash=bcrypt.hashpw(d["password"].encode(),bcrypt.gensalt(rounds=12,prefix=b"2a")).decode())
     program = "import base64,zlib;exec(zlib.decompress(base64.b64decode("+repr(base64.b64encode(zlib.compress(source)).decode())+")))"
     command = ("" if d["sshUser"]=="root" else "sudo -n -- ")+"python3 -c "+shlex.quote(program)
-    with connect(d,pins) as ssh:
+    with connect(d) as ssh:
         try:
             with ssh.get_transport().open_session(timeout=15) as chan:
-                chan.settimeout(1800)
+                chan.settimeout(4500 if panel=="hiddify" else 1800)
                 chan.set_combine_stderr(True)
                 chan.exec_command(command)
                 chan.sendall(json.dumps(payload).encode())
@@ -143,12 +145,15 @@ def remote(d, token, pins):
     return info
 
 
-def public_https(identity, port, path, leaf=""):
+def public_https(identity, port, path, leaf="", *, expected_ip=None, require_leaf=True, hiddify_session=False):
     if type(port) is not int or not 1<=port<=65535 or not path:
         return {"https":False,"public":False}
     authority="["+identity+"]" if ":" in identity else identity
     origin=f"https://{authority}:{port}"
     target=path
+    # Hiddify trades the one-time admin link for a same-origin, path-scoped session.
+    cookies=CookieJar() if hiddify_session else None
+    prefix="/"+path.split("/")[1]+"/" if hiddify_session else path
     visited=set()
     trust=ssl.create_default_context()
     verified=False
@@ -157,18 +162,28 @@ def public_https(identity, port, path, leaf=""):
         conn = http.client.HTTPSConnection(identity,port,timeout=7,context=trust)
         try:
             conn.connect()
-            if not leaf:
+            if expected_ip and ipaddress.ip_address(conn.sock.getpeername()[0])!=ipaddress.ip_address(expected_ip):
+                return {"https":False,"public":False}
+            if require_leaf and not leaf:
                 return {"https":True,"public":False,"missingLeaf":True}
-            if hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest()!=leaf:
+            if leaf and hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest()!=leaf:
                 return {"https":False,"public":False,"differentCert":True}
             verified=True
-            conn.request("GET",target,headers={"User-Agent":"3X-UI deployment check","Connection":"close"})
+            headers={"User-Agent":"Panel deployment check","Connection":"close"}
+            if cookies is not None:
+                request=Request(origin+target,headers=headers)
+                cookies.add_cookie_header(request)
+                headers=dict(request.header_items())
+            conn.request("GET",target,headers=headers)
             response=conn.getresponse()
+            if cookies is not None:
+                cookies.extract_cookies(response,request)
             result={"https":True,"public":response.status==200,"http":response.status}
             if response.status not in (301,302,303,307,308):
                 return result
             dest=urlsplit(urljoin(origin+target,response.getheader("Location") or ""))
-            if dest.scheme!="https" or dest.hostname!=identity or (dest.port or 443)!=port or not dest.path.startswith(path):
+            if (dest.scheme!="https" or dest.hostname!=identity or (dest.port or 443)!=port or
+                    dest.username is not None or dest.password is not None or not dest.path.startswith(prefix)):
                 return result
             target=dest.path+("?"+dest.query if dest.query else "")
             if target in visited:
@@ -180,21 +195,78 @@ def public_https(identity, port, path, leaf=""):
     return result
 
 
+def hiddify_links(d, candidates):
+    # The pinned upstream emits exactly /<admin-path>/<UUID>/ in current.json.
+    # Allow only the submitted host/IP or Hiddify's deterministic bootstrap DNS
+    # name. Never accept an arbitrary remote redirect, credential or authority.
+    ip=ipaddress.ip_address(d["ip"])
+    bootstrap=(str(ip) if ip.version==4 else ip.exploded.replace(":","-"))+".sslip.io"
+    priority=[d["domain"],bootstrap,str(ip)]
+    links={}
+    for raw in (candidates if isinstance(candidates,list) else [])[:16]:
+        if not isinstance(raw,str) or len(raw)>512 or not re.fullmatch(r"[\x21-\x7e]+",raw):
+            continue
+        try:
+            u=urlsplit(raw)
+            if (u.scheme!="https" or u.hostname not in priority or u.username is not None or u.password is not None or
+                    u.port not in (None,443) or u.query or u.fragment or not re.fullmatch(
+                        r"/[A-Za-z0-9_-]{1,128}/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/",u.path)):
+                continue
+        except ValueError:
+            continue
+        links.setdefault(u.hostname,u.path)
+    for host in dict.fromkeys(priority):
+        if host in links:
+            authority=f"[{host}]" if ":" in host else host
+            yield host,links[host],f"https://{authority}{links[host]}"
+
+
+def make_hiddify_receipt(d, info, result):
+    if info["kind"]=="existing":
+        return result
+    result["setupRequired"]=True
+    result["port"]=443
+    managed=info.get("certificateIdentity")
+    leaf=info.get("leaf","")
+    if managed:
+        result["certificateMode"]="域名证书" if d["domain"] else "IP 证书"
+        result["mode"]=result["certificateMode"]
+        result["localHttps"]=bool(info.get("localHttps") and leaf and managed==(d["domain"] or d["ip"]))
+    for host,path,url in hiddify_links(d,info.get("panelLinks")):
+        if managed and host!=managed:
+            continue
+        verified=public_https(host,443,path,leaf,expected_ip=d["ip"],require_leaf=bool(managed),
+                              hiddify_session=True) if info.get("running") else {}
+        if not result.get("url") or (verified.get("https") and not result.get("https")) or verified.get("public"):
+            result.update({"https":False,"public":False,**verified,"url":url})
+        if result.get("public"):
+            break
+    return result
+
+
 def make_receipt(d, info):
+    panel=d.get("panel","3x-ui")
     identity = d["domain"] or d["ip"]
     result = {"name":d["name"] or d["ip"],"identity":identity,"mode":"域名证书" if d["domain"] else "IP 证书",
               "kind":info["kind"],"version":info.get("version"),"running":info.get("running"),
               "renewal":info.get("renewal"),"port":info.get("port"),"subPort":info.get("subPort"),
               "incomplete":info.get("incomplete",False),"distribution":info.get("distribution")}
+    if panel!="3x-ui":
+        result.update(panel=panel,label=PANELS[panel][0])
+    if panel=="hiddify":
+        result["mode"]="首次配置域名"
     if info["kind"]=="failed":
         code=info.get("code")
         result.update(code=code if code in ERRORS else "REMOTE_IO",detail=ERRORS.get(code,ERRORS["REMOTE_IO"]))
         return result
+    if panel=="hiddify":
+        return make_hiddify_receipt(d,info,result)
     path=info.get("path") or ""
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_.~-]+/)*",path) or any(x in (".","..") for x in path.split("/")):
         path=""
     port=info.get("port")
-    verified=public_https(identity,port,path,info.get("leaf","")) if info.get("running") and info.get("cert") else {"https":False,"public":False}
+    options={"expected_ip":d["ip"]} if panel=="s-ui" else {}
+    verified=public_https(identity,port,path,info.get("leaf",""),**options) if info.get("running") and info.get("cert") else {"https":False,"public":False}
     result.update(verified)
     result["localHttps"] = info.get("localHttps") is True
     if path and port and info.get("cert"):
@@ -244,12 +316,29 @@ def receipt(folder, token):
         (folder/"key.bin").unlink(missing_ok=True)
     # Result HTML is private, like other import receipts; never place it in outputs or the skill.
     visual=render(folder,"panel-result.html",model,"panel-result-"+token)
-    return {"status":model["kind"],"code":model.get("code"),"receiptPath":visual}
+    result={"status":model["kind"],"code":model.get("code"),"receiptPath":visual}
+    if model.get("panel"):
+        result["panel"]=model["panel"]
+    if model.get("panel")=="hiddify":
+        fields=("id","panel","label","kind","code","version","running","incomplete",
+                "https","localHttps","public","http","port","setupRequired","certificateMode")
+        preview={key:model[key] for key in fields if key in model}
+        preview["hasAdminLink"]=bool(model.get("url"))
+        if model["kind"]=="failed":
+            preview["detail"]=ERRORS.get(model.get("code"),ERRORS["REMOTE_IO"])
+        result["visualPath"]=render(folder,"panel-result.html",preview,"panel-preview-"+token)
+    if model.get("setupRequired"):
+        result["setupRequired"]=True
+    return result
 
 
-def process(state, mode, arg, pins):
+def process(state, mode, arg):
     if mode=="submit":
-        token,parts=split_wire(arg)
+        label=arg.strip().partition(" · ")[0]
+        panel=next((key for key,(name,_) in PANELS.items() if label=="部署 "+name),None)
+        if panel is None:
+            raise ValueError("部署提交格式无效")
+        token,parts=split_wire(arg,heading=label)
         fingerprint=hashlib.sha256(arg.strip().replace("\r\n","\n").encode()).hexdigest()
     else:
         token=arg.strip()
@@ -280,13 +369,13 @@ def process(state, mode, arg, pins):
                 return receipt(folder,token)
             d=record["fields"]
         elif mode=="submit":
-            d=open_form(folder,token,parts)
+            d=open_form(folder,token,parts,panel)
             record={"hash":fingerprint,"fields":d}
             save_private(saved,record)
         else:
             raise ValueError("请先提交部署表单")
         try:
-            info=remote(d,token,pins)
+            info=remote(d,token)
         except DeployError as exc:
             info={"kind":"failed","code":str(exc)}
         model=make_receipt(d,info)
@@ -308,10 +397,12 @@ def main():
     parser.add_argument("--visual",type=Path)
     args=parser.parse_args()
     state=private_dir(args.state.resolve())
-    pins=Path(os.environ.get("LOCALAPPDATA") or Path.home()/".local/share")/"Codex"/"3x-ui"/"known-hosts"
     try:
         if args.mode=="form":
-            result=new_form(state,args.visual or state)
+            panel=args.id or "3x-ui"
+            if panel not in PANELS:
+                raise ValueError("请选择 3X-UI、S-UI 或 Hiddify Manager")
+            result=panel_form(state,args.visual or state,panel)
         elif args.mode=="mcp-form":
             result=existing_form(state,args.visual)
         elif args.mode=="mcp-add":
@@ -329,7 +420,7 @@ def main():
             result=submit_existing(state,sys.stdin.buffer.read(18001).decode("utf-8-sig"))
         else:
             arg=sys.stdin.buffer.read(18001).decode("utf-8-sig") if args.mode=="submit" else args.id or ""
-            result=process(state,args.mode,arg,pins)
+            result=process(state,args.mode,arg)
     except ConnectError as exc:
         result={"status":"error","message":str(exc)}
     except ValueError as exc:

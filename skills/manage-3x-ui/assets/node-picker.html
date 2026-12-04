@@ -22,6 +22,8 @@
       padding:4px 10px; max-width:40%; border-radius:8px; background:#d9eee2; color:#145d47; font-size:13px; font-weight:650 }
     #__PICKER_ID__ h2 { font-size:21px; line-height:1.28; font-weight:650; letter-spacing:-.025em }
     #__PICKER_ID__ .np-content { padding:14px 22px 17px; display:grid; gap:15px }
+    #__PICKER_ID__ .np-port { display:flex; align-items:center; gap:7px 10px; flex-wrap:wrap; }
+    #__PICKER_ID__ .np-port input { width:7rem; max-width:100%; padding:7px; border:1px solid var(--line); border-radius:8px; color:inherit; font:inherit }
     #__PICKER_ID__ .np-section + .np-section { padding-top:13px; border-top:1px solid var(--line) }
     #__PICKER_ID__ .np-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; flex-wrap:wrap }
     #__PICKER_ID__ h3 { font-size:15px; font-weight:650; line-height:1.4 }
@@ -60,6 +62,7 @@
     #__PICKER_ID__ .np-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 12px;
       padding:11px 22px; background:#f4f9f5; border-top:1px solid var(--line); border-radius:0 0 15px 15px }
     #__PICKER_ID__ .np-summary { color:var(--muted); font-size:12px; flex:1 1 90px; min-width:0 }
+    #__PICKER_ID__ .np-vision { margin-top:8px; color:var(--muted); font-size:12px }
     #__PICKER_ID__ .np-actions { display:flex; align-items:center; gap:10px; margin-left:auto }
     #__PICKER_ID__ .np-submit { display:inline-flex; align-items:center; gap:8px; justify-content:center; min-height:36px; padding:7px 13px;
       border:1px solid transparent; border-radius:8px; background:var(--accent); color:#fff; font-size:13px; font-weight:600 }
@@ -92,9 +95,19 @@
       <div class="np-heading"><h3>连接方案</h3><button type="button" class="np-quiet np-more" data-part="more"
         aria-controls="__PICKER_ID__-profiles" aria-expanded="false" hidden>更多方案</button></div>
       <div id="__PICKER_ID__-profiles" data-part="profiles" class="np-pair"></div>
+      <p class="np-vision" data-part="visionHint" aria-live="polite" hidden>Vision 设置在「用户管理 → 编辑 → 配置 → vless → Flow」。复用用户时，该用户的其他 VLESS TCP 节点也可能受影响，设置冲突时请选择新建用户。</p>
     </section>
-    <section class="np-section" aria-label="客户端">
-      <div class="np-heading"><h3>客户端</h3><div class="np-tools" data-part="clientTools">
+    <section class="np-section np-port" data-part="portField" hidden>
+      <label for="__PICKER_ID__-port">监听端口</label>
+      <input id="__PICKER_ID__-port" data-part="port" type="number" min="1" max="65535" required>
+      <span class="np-summary" data-part="network"></span>
+    </section>
+    <section class="np-section" data-part="subField" hidden>
+      <label><input type="checkbox" data-part="sub" checked> 启用公网 HTTPS 订阅</label>
+      <div class="np-summary" data-part="subHelp"></div>
+    </section>
+    <section class="np-section" aria-labelledby="__PICKER_ID__-account-heading">
+      <div class="np-heading"><h3 id="__PICKER_ID__-account-heading" data-part="accountHeading">客户端</h3><div class="np-tools" data-part="clientTools">
         <button type="button" class="np-quiet" data-part="refresh"><i data-lucide="refresh-cw" aria-hidden="true"></i>刷新</button>
         <button type="button" class="np-quiet np-new" data-part="newClient" aria-pressed="false"><i data-lucide="plus" aria-hidden="true"></i>新建独立客户端</button>
       </div></div>
@@ -118,13 +131,18 @@
     const el=name=>root.querySelector('[data-part="'+name+'"]');
     const data=JSON.parse(el("model").textContent);
     const fixedProfile=data.profiles.length===1 || (!data.preview && data.profile!==null);
-    const fixedClient=!data.preview && data.client!==null;
+    const fixedClient=!data.sui && !data.preview && data.client!==null;
     const initialProfile=data.profile ?? data.recommended ?? (data.profiles.length===1?data.profiles[0].key:null);
     let profile=initialProfile, client=data.client, busy=false, expanded=false;
+    const subPort=data.sui?.enableSubscriptionPort;
+    const accountLabel=data.sui?"用户":"客户端";
+    const newAccountName=data.sui?"新建用户":"新建独立客户端";
+    const refreshAction="刷新"+accountLabel;
     const selectedProfile=()=>data.profiles.find(p=>p.key===profile);
     const selectedClient=()=>data.clients.find(c=>c.number===client);
     const hasClient=()=>client===0 || !!selectedClient();
-    const accountName=()=>client===0?"新建独立客户端":selectedClient()?.name;
+    const userLabel=c=>c?.label||c?.name;
+    const accountName=()=>client===0?newAccountName:userLabel(selectedClient());
     const span=(cls,text)=>{const n=document.createElement("span");n.className=cls;n.textContent=text;return n;};
     function notice(message) {
       el("notice").textContent=message;el("notice").hidden=!message;
@@ -132,7 +150,10 @@
     function persist() {
       const host=window.openai;
       if (typeof host?.setWidgetState==="function") {
-        Promise.resolve().then(()=>host.setWidgetState({privateContent:{card:root.id,profile,client},modelContent:null})).catch(()=>{});
+        const draft={card:root.id,profile,client};
+        if(data.sui) draft.port=el("port").value;
+        if(subPort) draft.subscription=el("sub").checked;
+        Promise.resolve().then(()=>host.setWidgetState({privateContent:draft,modelContent:null})).catch(()=>{});
       }
     }
     function update() {
@@ -149,8 +170,11 @@
       el("more").textContent=expanded?"收起方案":"更多方案（"+Math.max(0,data.profiles.length-2)+"）";
       el("newClient").setAttribute("aria-pressed",String(client===0));
       const p=selectedProfile(), ready=p && hasClient();
-      el("submit").disabled=!ready || busy;
-      el("summary").textContent=ready?p.title+"  /  "+accountName():p?"请选择客户端":hasClient()?"请选择连接方案":"请选择方案和客户端";
+      el("submit").disabled=!ready || busy || (data.sui && !el("port").validity.valid);
+      el("visionHint").hidden=!(data.sui && p?.key.startsWith("vless-vision-"));
+      if(data.sui) el("network").textContent=p?"云安全组需放行所填端口（"+p.network+"）":"";
+      el("summary").textContent=ready?p.title+"  /  "+accountName():p?"请选择"+accountLabel:
+        hasClient()?"请选择连接方案":"请选择方案和"+accountLabel;
     }
     function select(field,value) {
       if (field==="protocol") profile=value; else client=value;
@@ -183,27 +207,34 @@
       }
     }
     function clients() {
+      const grid=el("clients");
       if(fixedClient) {
-        el("clients").className="np-fixed";el("clients").textContent=accountName();el("clientTools").hidden=true;return;
+        grid.className="np-fixed";grid.textContent=accountName();el("clientTools").hidden=true;return;
+      }
+      if(data.sui) {
+        grid.append(option("client",0,newAccountName,"创建节点时自动生成用户名和凭据",newAccountName));
       }
       for(const c of data.clients) {
         const count=c.count===0?"未绑定":c.count+" 个节点";
         const detail=c.status==="可用"?count:count+" · "+c.status;
-        el("clients").append(option("client",c.number,c.name,detail,c.name+"，"+detail));
+        const label=userLabel(c);
+        grid.append(option("client",c.number,label,detail,label+"，"+detail));
       }
-      if(!data.clients.length) el("clients").append(span("np-summary","暂无已有客户端"));
+      if(!data.sui && !data.clients.length) grid.append(span("np-summary","暂无已有客户端"));
     }
     function message(action) {
       const parts=[action+" · "+data.subject],p=selectedProfile();
       if(action!=="取消创建" && p) parts.push("协议 · "+p.label);
-      if(action==="创建节点") parts.push("客户端 · "+(client===0?accountName():client+" · "+accountName()));
+      if(action==="创建节点") parts.push(accountLabel+" · "+(client===0?accountName():client+" · "+accountName()));
+      if(action==="创建节点" && data.sui) parts.push("端口 · "+el("port").valueAsNumber);
+      if(action==="创建节点" && subPort && el("sub").checked) parts.push("订阅 · 启用 HTTPS");
       return parts.join("\n");
     }
     async function send(action) {
-      if(busy || (action==="创建节点" && (!selectedProfile() || !hasClient()))) return;
+      if(busy || (action==="创建节点" && (!selectedProfile() || !hasClient() || (data.sui && !el("port").reportValidity())))) return;
       if(data.preview) {
         if(action==="取消创建") {profile=initialProfile;client=data.client;expanded=false;update();persist();notice("");}
-        else notice(action==="刷新客户端"?"已刷新示例列表":"已预览："+selectedProfile().label+" / "+accountName());
+        else notice(action===refreshAction?"已刷新示例列表":"已预览："+selectedProfile().label+" / "+accountName());
         return;
       }
       const prompt=message(action),host=window.openai;
@@ -222,15 +253,29 @@
       if(draft?.card!==root.id) return;
       if(!fixedProfile && (draft.profile===null || data.profiles.some(p=>p.key===draft.profile))) profile=draft.profile ?? initialProfile;
       if(!fixedClient && (draft.client===null || draft.client===0 || data.clients.some(c=>c.number===draft.client))) client=draft.client;
+      if(data.sui && typeof draft.port==="string") el("port").value=draft.port;
+      if(subPort && typeof draft.subscription==="boolean") el("sub").checked=draft.subscription;
       update();
     }
     el("title").textContent="新建 "+data.family+" 节点";el("region").textContent=data.region;
+    if(data.sui) {
+      el("accountHeading").textContent=accountLabel;
+      el("newClient").hidden=true;
+      el("portField").hidden=false;
+      el("port").value=data.sui.defaultPort;
+      el("port").addEventListener("input",()=>{update();persist();});
+    }
+    if(subPort) {
+      el("subField").hidden=false;
+      el("subHelp").textContent=`首次启用会重载 S-UI。订阅需公网可达 TCP ${subPort}。`;
+      el("sub").addEventListener("change",persist);
+    }
     if(data.preview) {el("submitText").textContent="预览选择";el("cancel").textContent="重置";}
     profiles();clients();notice(data.notice);update();restore(window.openai?.widgetState);
     window.addEventListener("openai:set_globals",e=>restore(e.detail?.globals?.widgetState));
     el("more").addEventListener("click",()=>{expanded=!expanded;update();});
     el("newClient").addEventListener("click",()=>select("client",0));
-    el("refresh").addEventListener("click",()=>send("刷新客户端"));
+    el("refresh").addEventListener("click",()=>send(refreshAction));
     el("cancel").addEventListener("click",()=>send("取消创建"));
     el("submit").addEventListener("click",()=>send("创建节点"));
     el("copy").addEventListener("click",async()=>{

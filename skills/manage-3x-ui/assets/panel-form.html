@@ -28,13 +28,13 @@
     @container(max-width:430px){#__PANEL_CARD__ header{padding:12px}#__PANEL_CARD__ form{padding:1px 12px 12px}#__PANEL_CARD__ .grid{gap:8px}#__PANEL_CARD__ h2{font-size:18px}}
     @media(pointer:coarse){#__PANEL_CARD__ .go,#__PANEL_CARD__ .method label,#__PANEL_CARD__ input:not([type=radio]):not([type=checkbox]){min-height:44px}#__PANEL_CARD__ input:not([type=radio]):not([type=checkbox]){font-size:16px}}
   </style>
-  <header><h2>部署 3X-UI</h2><div class="tags"><span class="chip" data-version></span><span class="chip">Debian / Ubuntu</span><span class="chip" data-mode>IP 证书</span></div></header>
+  <header><h2 data-title>部署 3X-UI</h2><div class="tags"><span class="chip" data-version></span><span class="chip" data-os>Debian / Ubuntu</span><span class="chip" data-mode>IP 证书</span></div></header>
   <form autocomplete="off">
     <fieldset><legend>服务器</legend><div class="grid">
       <label class="field"><span>服务器名称 <small>选填</small></span><input name="name" maxlength="80" placeholder="例如 香港 VPS"></label>
       <label class="field"><span>公网 IPv4 / IPv6</span><input name="ip" required placeholder="服务器公网 IP" autocapitalize="none" spellcheck="false"></label>
-      <label class="field"><span>HTTPS 域名 <small>选填</small></span><input name="domain" placeholder="panel.example.com" autocapitalize="none" spellcheck="false"></label>
-      <label class="field"><span>面板端口</span><input name="panelPort" type="number" min="1" max="65535" value="8443" required></label>
+      <label class="field"><span><span data-domain-label>HTTPS 域名</span> <small data-domain-optional>选填</small></span><input name="domain" placeholder="panel.example.com" autocapitalize="none" spellcheck="false"></label>
+      <label class="field"><span>面板端口 <small data-port-note hidden>官方固定</small></span><input name="panelPort" type="number" min="1" max="65535" value="8443" required></label>
     </div></fieldset>
     <fieldset><legend>SSH 登录</legend>
       <div class="method"><label><input type="radio" name="auth" value="password" checked>密码登录</label><label><input type="radio" name="auth" value="key">本机密钥</label></div>
@@ -45,15 +45,16 @@
         <label class="field wide" data-auth-field><span data-auth-label>SSH 登录密码</span><input name="sshPassword" type="password" autocomplete="new-password" required></label>
       </div>
     </fieldset>
-    <fieldset><legend>面板管理员</legend><div class="grid">
+    <fieldset data-admin><legend>面板管理员</legend><div class="grid">
       <label class="field"><span>管理员用户名</span><input name="admin" autocapitalize="none" placeholder="留空自动生成" spellcheck="false"></label>
       <label class="field"><span>管理员密码</span><input name="password" type="password" autocomplete="new-password" placeholder="留空自动生成"></label>
     </div></fieldset>
-    <div class="policy"><strong data-identity aria-live="polite">将为服务器公网 IP 申请证书</strong><br>签发和续期需公网可达 TCP 80。
-      <label><input name="dualSubscriptions" type="checkbox" checked><span>新面板启用 HTTPS 的 Sub 和 Clash 订阅</span></label>
-      <label><input name="ufw" type="checkbox" checked><span>本机 UFW 已启用时，放行 TCP 80、面板及所选订阅端口</span></label>
-      <label><input name="autoMcp" type="checkbox" checked><span data-auto-mcp>部署后自动添加 MCP</span></label></div>
-    <footer><span class="note">SSH 和管理员凭据加密提交。</span><button type="button" class="go">部署 3X-UI</button></footer>
+    <div class="policy"><strong data-identity aria-live="polite">将为服务器公网 IP 申请证书</strong><br><span data-policy>签发和续期需公网可达 TCP 80。</span>
+      <label data-sub><input name="dualSubscriptions" type="checkbox" checked><span>新面板启用 HTTPS 的 Sub 和 Clash 订阅</span></label>
+      <label data-ufw><input name="ufw" type="checkbox" checked><span data-ufw-label>本机 UFW 已启用时，放行 TCP 80、面板及所选订阅端口</span></label>
+      <label data-mcp><input name="autoMcp" type="checkbox" checked><span data-auto-mcp>部署后自动添加 MCP</span></label>
+      <label data-fresh hidden><input name="freshServer" type="checkbox"><span>确认在干净的 Ubuntu VPS 上安装，允许官方安装器配置服务与防火墙</span></label></div>
+    <footer><span class="note" data-note>SSH 和管理员凭据加密提交。</span><button type="button" class="go">部署 3X-UI</button></footer>
     <p class="feedback" role="status" aria-live="polite" hidden></p>
     <label class="field" data-manual hidden>复制加密指令并发回本聊天<textarea readonly rows="3"></textarea></label>
   </form>
@@ -62,12 +63,29 @@
     (() => {
       const root=document.getElementById("__PANEL_CARD__"), q=s=>root.querySelector(s);
       const model=JSON.parse(q("[data-model]").textContent), form=q("form"), f=form.elements, go=q(".go"), msg=q(".feedback");
+      const hiddify=model.panel==="hiddify", sui=model.panel==="s-ui", extra=hiddify||sui;
+      const label=model.label || "3X-UI", title="部署 "+label;
       __SEAL_CARD__
       const show=text=>{msg.textContent=text;msg.hidden=false};
       const mode=()=>{const d=f.domain.value.trim(), ip=f.ip.value.trim();q("[data-mode]").textContent=d?"域名证书":"IP 证书";
         q("[data-identity]").textContent=d?"将为 "+d+" 申请域名证书":ip?"将为 "+ip+" 申请 IP 证书":"将为服务器公网 IP 申请证书"};
+      q("[data-title]").textContent=go.textContent=title; root.setAttribute("aria-label",title);
       q("[data-version]").textContent=model.version;
+      q("[data-sub]").hidden=q("[data-mcp]").hidden=extra;
       q("[data-auto-mcp]").textContent="部署后自动添加到 "+(model.host || "Codex")+" MCP";
+      if(sui){
+        q("[data-policy]").textContent="签发和续期需公网可达 TCP 80。初始订阅服务仅监听本机。";
+        q("[data-ufw-label]").textContent="本机 UFW 已启用时，放行 TCP 80 和面板端口";
+        f.password.minLength=12;
+      }
+      if(hiddify){
+        q("[data-os]").textContent="Ubuntu 22.04 / 24.04 / 26.04";
+        f.panelPort.value="443";f.panelPort.readOnly=true;q("[data-port-note]").hidden=false;
+        q("[data-admin]").hidden=q("[data-ufw]").hidden=true;
+        q("[data-fresh]").hidden=false;f.freshServer.required=true;
+        q("[data-policy]").textContent="签发和续期需要公网 TCP 80；面板使用 TCP 443。填写域名时，请先将域名直连解析到 VPS。";
+        q("[data-note]").textContent="SSH 凭据加密提交，管理员入口随结果卡返回。";
+      }
       f.domain.addEventListener("input",mode); f.ip.addEventListener("input",mode);
       form.addEventListener("change",e=>{if(e.target.name!=="auth")return;
         const key=f.auth.value==="key"; q("[data-key]").hidden=!key; q("[data-auth-field]").classList.toggle("wide",!key);
@@ -81,11 +99,13 @@
         go.disabled=true;
         try{
           const values={name:f.namedItem("name").value,ip,domain,panelPort,sshPort,sshUser:f.sshUser.value.trim(),auth:f.auth.value,
-            sshPassword:f.sshPassword.value,keyPath:f.auth.value==="key"?f.keyPath.value.trim():"",admin:f.admin.value,password:f.password.value,ufw:f.ufw.checked,autoMcp:f.autoMcp.checked,dualSubscriptions:f.dualSubscriptions.checked};
-          const wire=await sealCard(model,values,"部署 3X-UI");
+            sshPassword:f.sshPassword.value,keyPath:f.auth.value==="key"?f.keyPath.value.trim():"",admin:hiddify?"":f.admin.value,password:hiddify?"":f.password.value,ufw:!hiddify&&f.ufw.checked};
+          if(hiddify)values.freshServer=f.freshServer.checked;
+          if(!extra){values.autoMcp=f.autoMcp.checked;values.dualSubscriptions=f.dualSubscriptions.checked}
+          const wire=await sealCard(model,values,title);
           const manual=()=>{q("[data-manual]").hidden=false;q("textarea").value=wire;q("textarea").select();show("请发送下方加密指令继续。");go.disabled=false};
           if(typeof window.openai?.sendFollowUpMessage==="function"){
-            try{await window.openai.sendFollowUpMessage({prompt:wire,title:"提交 3X-UI 部署"});go.textContent="已提交";show("已提交，部署结果将在本聊天中返回。")}
+            try{await window.openai.sendFollowUpMessage({prompt:wire,title:"提交 "+label+" 部署"});go.textContent="已提交";show("已提交，部署结果将在本聊天中返回。")}
             catch(err){if(err?.name==="AbortError"){go.disabled=false;show("已取消提交，填写内容已保留。");return}manual()}
           }else{manual()}
           f.sshPassword.value="";f.password.value="";

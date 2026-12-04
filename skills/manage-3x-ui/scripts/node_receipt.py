@@ -10,7 +10,7 @@ from card_file import script_json, write_fragment
 
 REGIONS = {"HK": "香港", "US": "美国"}
 SUBSCRIPTIONS = {"sub": "通用 Sub 订阅", "clash": "Clash / Mihomo 订阅"}
-NODE_SCHEMES = {"vless", "vmess", "ss", "trojan", "hysteria2", "hy2"}
+NODE_SCHEMES = {"vless", "vmess", "ss", "trojan", "hysteria2", "hy2", "tuic", "anytls"}
 
 
 def link_value(value, schemes):
@@ -53,12 +53,15 @@ def render(info, result, folder):
     subscriptions = result.get("subscriptions") or {}
     if not isinstance(subscriptions, dict):
         raise ValueError("invalid subscriptions")
-    links.extend(subscription_item(key, subscriptions.get(key) or {}) for key in SUBSCRIPTIONS)
+    if info.get("includeSubscriptions",True):
+        links.extend(subscription_item(key, subscriptions.get(key) or {}) for key in SUBSCRIPTIONS)
     model = {"name": info["name"], "protocol": info["protocol"], "region": REGIONS.get(info["region"], info["region"]),
              "client": info["account"], "accountStatus": None if usable else status, "port": info.get("port"),
              "inbound": info.get("id"), "operation": "已创建" if info.get("created") else "已回读",
              "verified": result.get("verified") is True, "http": result.get("httpStatus"),
              "country": REGIONS.get(result.get("country"), result.get("country")), "links": links}
+    if result.get("verificationLabel"):
+        model["verificationLabel"] = result["verificationLabel"]
     payload = script_json(model)
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
     asset = Path(__file__).resolve().parents[1] / "assets" / "node-receipt.html"

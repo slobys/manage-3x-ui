@@ -1,0 +1,67 @@
+<article id="__PANEL_CARD__" lang="zh-CN">
+  <style>
+    #__PANEL_CARD__ { color-scheme:light dark; box-sizing:border-box; max-width:700px; margin:auto;
+      border:1px solid light-dark(#c4dace,#3c5749); border-radius:16px;
+      background:light-dark(#fbfefc,#14221d); color:light-dark(#173b32,#e5f3eb);
+      font:14px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif; overflow-wrap:anywhere }
+    #__PANEL_CARD__ [hidden] { display:none !important }
+    #__PANEL_CARD__ header, #__PANEL_CARD__ footer { padding:14px 20px; background:light-dark(#ecf6ef,#1c3128) }
+    #__PANEL_CARD__ header { border-radius:15px 15px 0 0 }
+    #__PANEL_CARD__ footer { border-radius:0 0 15px 15px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px }
+    #__PANEL_CARD__ h2, #__PANEL_CARD__ p { margin:0 }
+    #__PANEL_CARD__ dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:7px 14px; margin:0; padding:16px 20px }
+    #__PANEL_CARD__ dd { margin:0 }
+    #__PANEL_CARD__ dt, #__PANEL_CARD__ footer p { color:light-dark(#4b695e,#a9c6b8) }
+    #__PANEL_CARD__ button { min-height:37px; padding:6px 14px; border:0; border-radius:8px;
+      color:light-dark(#fff,#142c23); background:light-dark(#09614a,#8fdbc0); font:inherit }
+    #__PANEL_CARD__ button:disabled { opacity:.7 }
+    #__PANEL_CARD__ [data-part=manual] { display:grid; gap:5px; padding:12px 20px }
+    #__PANEL_CARD__ input { font:inherit; min-width:0; padding:6px }
+  </style>
+  <header><h2>S-UI · 分流规则预览</h2></header>
+  <dl>
+    <dt>匹配条件</dt><dd data-part="condition"></dd>
+    <dt>受影响节点</dt><dd data-part="inbounds"></dd>
+    <dt>出站</dt><dd data-part="outbound"></dd>
+    <dt>规则顺序</dt><dd data-part="order"></dd>
+  </dl>
+  <footer>
+    <p data-part="status" role="status">应用规则时核心可能短暂重启。</p>
+    <button type="button" class="cursor-interaction" data-part="apply">确认应用</button>
+  </footer>
+  <label data-part="manual" hidden>
+    复制以下确认指令并发回本聊天
+    <input data-part="wire" readonly>
+  </label>
+  <script type="application/json" data-part="data">__PANEL_DATA__</script>
+  <script>
+    (() => {
+      const root = document.getElementById("__PANEL_CARD__");
+      const part = name => root.querySelector('[data-part="' + name + '"]');
+      const model = JSON.parse(part("data").textContent);
+      for (const field of ["condition", "inbounds", "outbound", "order"]) part(field).textContent = model[field];
+      const button = part("apply");
+      if (model.unchanged) {
+        button.hidden = true;
+        part("status").textContent = "面板已有相同规则。";
+      }
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        const wire = "应用 S-UI 分流 · " + model.id;
+        if (typeof window.openai?.sendFollowUpMessage === "function") {
+          try {
+            await window.openai.sendFollowUpMessage({prompt: wire, title: "确认应用 S-UI 分流"});
+            part("status").textContent = "已提交，应用结果将在本聊天中返回。";
+            return;
+          } catch (failure) {
+            if (failure?.name === "AbortError") { button.disabled = false; return; }
+          }
+        }
+        part("wire").value = wire;
+        part("manual").hidden = false;
+        part("wire").select();
+        button.disabled = false;
+      });
+    })();
+  </script>
+</article>

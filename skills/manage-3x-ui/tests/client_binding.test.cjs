@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const {run} = require("../scripts/fast_hy2.cjs");
 const {build,profiles} = require("../scripts/node_profiles.cjs");
 const {accounts,compatible} = require("../scripts/client_binding.cjs");
+const runtime = require("../scripts/runtime.cjs");
 const {spawnSync} = require("node:child_process");
 const {mkdtempSync,existsSync,rmSync,rmdirSync} = require("node:fs");
 const {tmpdir} = require("node:os");
@@ -23,10 +24,10 @@ function cardBridge(t,currentTurn=()=>"same-turn") {
     for (const dir of [menus,work,workspace]) if (existsSync(dir)) rmdirSync(dir);
   });
   return (action,args)=>{
-    const proc=spawnSync("python",["-B","-X","utf8",path.join(__dirname,"../scripts/hy2_local.py")],{
+    const proc=spawnSync(runtime.python(),["-B","-X","utf8",path.join(__dirname,"../scripts/hy2_local.py")],{
       input:JSON.stringify({workspace,threadKey:"test-chat",turnKey:currentTurn(),...args,action}),
       encoding:"utf8",windowsHide:true});
-    assert.equal(proc.status,0);
+    assert.equal(proc.status,0,proc.error?.message || proc.stderr);
     const result=JSON.parse(proc.stdout);
     if (result.error) throw Error(result.error);
     return result;

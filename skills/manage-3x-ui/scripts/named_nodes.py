@@ -12,7 +12,7 @@ import subprocess
 import sys
 import threading
 
-from deploy_form import private_dir, read_private, save_private
+from deploy_form import decrypt_form, new_form, private_dir, read_private, render as render_card, save_private, split_wire
 from hy2_local import run_action
 from mcp_onboard import named_entry
 from mcp_panel import ConnectError, NativeMcp, endpoint_id
@@ -21,9 +21,12 @@ from node_receipt import render
 from panel_deploy import locked
 
 
+XRAY_ROUTE_HEADING = "提交 3X-UI 分流"
+
+
 def native_paths():
     paths = {"xray": os.getenv("XRAY_BIN") or shutil.which("xray"),
-             "client": os.getenv("HYSTERIA2_BIN") or shutil.which("hysteria2") or shutil.which("hysteria")}
+             "client": os.getenv("HYSTERIA2_BIN") or shutil.which("hysteria2")}
     if os.name == "nt" and not all(paths.values()):
         detector = Path(__file__).with_name("load_nodes.ps1")
         probe = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(detector),
@@ -44,6 +47,25 @@ class Worker:
 
     def handle(self, msg):
         action, data = msg["action"], msg["data"]
+        route_state = self.workspace / "work/3x-ui-routes"
+        route_cards = self.workspace / "work/3x-ui-route-cards"
+        if action == "xray_route_form":
+            return new_form(route_state, route_cards, asset="sui-route-form.html", stem="xray-route",
+                            status="awaiting_route", display={**data["data"], "panel": "3X-UI · " + data["name"],
+                            "heading": XRAY_ROUTE_HEADING, "allowNewOutbound": False}, binding=data)
+        if action == "xray_route_open":
+            try:
+                token, parts = split_wire(data.get("wire"), XRAY_ROUTE_HEADING)
+                fields, binding = decrypt_form(route_state / token, token, parts)
+            except ValueError as error:
+                raise ConnectError("请将原表单的两行加密回执发回本聊天") from error
+            if not binding or binding["thread"] != data.get("thread") or not isinstance(fields, dict):
+                raise ConnectError("此分流表单不属于当前聊天")
+            return {"token": token, "fields": fields, "binding": binding}
+        if action == "xray_route_result":
+            if not re.fullmatch("[0-9a-f]{32}", data["id"]):
+                raise ConnectError("分流回执标识无效")
+            return render_card(route_cards, "sui-route-result.html", data["model"], "xray-route-result-" + data["id"])
         if action == "open":
             if self.api is not None:
                 raise ConnectError("该操作已经选定面板。")

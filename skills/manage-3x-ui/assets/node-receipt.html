@@ -85,7 +85,7 @@
     }
     if(data.client) chip("客户端 · "+data.client);
     if(data.accountStatus) chip(data.accountStatus,"nr-wait");
-    chip((data.verified?"实连通过":"实连待验证")+(data.http?" · HTTP "+data.http:""),data.verified?"nr-good":"nr-wait");
+    chip((data.verificationLabel||(data.verified?"实连通过":"实连待验证"))+(data.http?" · HTTP "+data.http:""),data.verified?"nr-good":"nr-wait");
     if(data.country) chip(data.country+"出口");
 
     function selectedCopy(value) {

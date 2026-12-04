@@ -10,7 +10,7 @@ function accountStatus(client, used) {
   return "可用";
 }
 
-async function accounts(api) {
+async function accounts(api, {withBindings=false}={}) {
   const fetchPage = page => api("list_clients", {page, page_size:100, sort:"email", order:"asc"});
   const first = await fetchPage(1);
   check(Array.isArray(first?.items) && Number.isSafeInteger(first.total) && first.total >= 0 &&
@@ -33,7 +33,8 @@ async function accounts(api) {
       (!c.inboundIds || Array.isArray(c.inboundIds)), "客户端清单缺少识别字段");
     return {email:c.email, count:new Set(c.inboundIds || []).size, enabled:c.enable,
       status:accountStatus(c, (c.traffic?.up || 0) + (c.traffic?.down || 0)),
-      created:c.createdAt ?? null, subId:c.subId || "", accountId:c.id || null};
+      created:c.createdAt ?? null, subId:c.subId || "", accountId:c.id || null,
+      ...(withBindings ? {inboundIds:c.inboundIds || []} : {})};
   });
 }
 

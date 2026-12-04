@@ -167,12 +167,13 @@ def install_packages(names):
     run(apt+["install", "-y", "-q"]+names, "APT", 600)
 
 
-def certbot_for(ip_mode):
+def certbot_for(ip_mode, *, state=None):
+    state = STATE if state is None else state
     system = shutil.which("certbot")
     if not system and not ip_mode:
         install_packages(["certbot", "ca-certificates", "openssl"])
         system = shutil.which("certbot")
-    private = STATE / "certbot/bin/certbot"
+    private = state / "certbot/bin/certbot"
     for path in (system, str(private) if private.exists() else None):
         if not path:
             continue
@@ -184,7 +185,7 @@ def certbot_for(ip_mode):
     if sys.version_info < (3,10):
         raise Fault("IP_CERTBOT_PYTHON")
     install_packages(["python3-venv", "ca-certificates", "openssl"])
-    run([sys.executable,"-m","venv",STATE/"certbot"],"CERTBOT",120)
+    run([sys.executable,"-m","venv",state/"certbot"],"CERTBOT",120)
     run([private.parent/"python","-m","pip","--isolated","install","--index-url","https://pypi.org/simple",
          "--disable-pip-version-check","--only-binary=:all:","certbot==5.8.0"],"CERTBOT",360)
     return str(private)
@@ -196,16 +197,19 @@ def cert_args(d, lineage):
     return args + (["-d", d["domain"]] if d["domain"] else ["--required-profile","shortlived","--ip-address",d["ip"]])
 
 
-def issue(d):
+def issue(d, *, state=None, acme=None, timer=None, service="x-ui.service", label="3X-UI"):
+    state = STATE if state is None else state
+    acme = ACME if acme is None else acme
+    timer = TIMER if timer is None else timer
     identity = d["domain"] or d["ip"]
     lineage = "panel-"+hashlib.sha256(identity.encode()).hexdigest()[:18]
-    cert = ACME/"live"/lineage/"fullchain.pem"
+    cert = acme/"live"/lineage/"fullchain.pem"
     key = cert.with_name("privkey.pem")
-    client = certbot_for(not d["domain"])
+    client = certbot_for(not d["domain"],state=state)
     missing = [cmd for cmd in ("openssl", "curl") if not shutil.which(cmd)]
     if missing:
         install_packages(missing+["ca-certificates"])
-    args = [client, "--config-dir", ACME, "--work-dir", STATE/"acme-work", "--logs-dir", STATE/"acme-log"]
+    args = [client, "--config-dir", acme, "--work-dir", state/"acme-work", "--logs-dir", state/"acme-log"]
     allow_port(80,d["ufw"])
     result = run(args+cert_args(d,lineage),"ACME",300,ok=False)
     if result.returncode:
@@ -218,26 +222,26 @@ def issue(d):
         raise Fault("ACME")
     check = "-checkhost" if d["domain"] else "-checkip"
     match = run(["openssl","x509","-in",cert,"-noout",check,identity],"CERT_ID").stdout
-    if b"does match" not in match or not key.is_file() or not (ACME/"renewal"/(lineage+".conf")).is_file():
+    if b"does match" not in match or not key.is_file() or not (acme/"renewal"/(lineage+".conf")).is_file():
         raise Fault("CERT_ID")
     run(["openssl","x509","-in",cert,"-noout","-checkend","3600"],"CERT_ID")
-    hooks = ACME/"renewal-hooks/deploy"
+    hooks = acme/"renewal-hooks/deploy"
     hooks.mkdir(parents=True,exist_ok=True)
-    atomic(hooks/"reload-panel", "#!/bin/sh\nset -eu\nsystemctl try-restart x-ui.service\n", 0o700)
+    atomic(hooks/"reload-panel", "#!/bin/sh\nset -eu\nsystemctl try-restart "+service+"\n", 0o700)
     unit = UNIT.parent
-    atomic(unit/(TIMER+".service"), "[Unit]\nDescription=Renew 3X-UI certificates\n[Service]\nType=oneshot\nExecStart="+
+    atomic(unit/(timer+".service"), "[Unit]\nDescription=Renew "+label+" certificates\n[Service]\nType=oneshot\nExecStart="+
            " ".join(map(str,args))+" renew --quiet\n",0o644)
-    atomic(unit/(TIMER+".timer"), "[Unit]\nDescription=Check 3X-UI certificates every four hours\n[Timer]\n"+
+    atomic(unit/(timer+".timer"), "[Unit]\nDescription=Check "+label+" certificates every four hours\n[Timer]\n"+
            "OnCalendar=*-*-* 00,04,08,12,16,20:15:00\nRandomizedDelaySec=10m\nPersistent=true\n"+
            "[Install]\nWantedBy=timers.target\n",0o644)
     run(["systemctl","daemon-reload"],"RENEW")
-    run(["systemctl","enable","--now",TIMER+".timer"],"RENEW")
-    if not unit_active(TIMER+".timer"):
+    run(["systemctl","enable","--now",timer+".timer"],"RENEW")
+    if not unit_active(timer+".timer"):
         raise Fault("RENEW")
     return str(cert), str(key)
 
 
-def unpack(archive, destination, digest):
+def unpack(archive, destination, digest, root="x-ui"):
     check = hashlib.sha256()
     with archive.open("rb") as src:
         for block in iter(lambda: src.read(1024*1024),b""):
@@ -247,7 +251,7 @@ def unpack(archive, destination, digest):
     with tarfile.open(archive,"r:gz") as packed:
         for item in packed:
             rel = Path(item.name)
-            if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0]!="x-ui":
+            if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0]!=root:
                 raise Fault("ARCHIVE")
             target = destination/rel
             if item.isdir():

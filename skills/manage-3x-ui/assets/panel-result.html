@@ -30,12 +30,16 @@
   <script type="application/json" data-model>__PANEL_DATA__</script>
   <script>
     (()=>{const root=document.getElementById("__PANEL_CARD__"),q=s=>root.querySelector(s),d=JSON.parse(q("[data-model]").textContent);
+      const label=d.label||"3X-UI", hiddify=d.panel==="hiddify", xui=!d.panel||d.panel==="3x-ui";
+      const hasAdminLink=Boolean(d.url||d.hasAdminLink);
       const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
       const tag=(label,cls)=>q("[data-tags]").append(el("span","tag "+(cls||""),label));
       const feedback=s=>{q(".feedback").textContent=s}, message=s=>{q("[data-detail]").hidden=false;q("[data-detail]").textContent=s};
       const failed=d.kind==="failed",existing=d.kind==="existing";
-      q("[data-title]").textContent=failed?"3X-UI 部署未完成":existing?"3X-UI · 已有面板":"3X-UI · 部署结果";
-      tag(d.name);if(d.version)tag(d.version);if(d.distribution)tag(d.distribution);
+      q("[data-title]").textContent=label+(failed?" 部署未完成":existing?" · 已有面板":" · 部署结果");
+      root.setAttribute("aria-label",q("[data-title]").textContent);
+      if(d.name)tag(d.name);if(d.version)tag(d.version);if(d.distribution)tag(d.distribution);
+      if(d.certificateMode)tag(d.certificateMode);
       if(failed){tag("未完成","wait");message(d.detail);q("[data-retry]").hidden=false}
       else{tag(d.incomplete?"检测到安装痕迹":existing?"已检测到安装":"已安装",d.incomplete?"wait":"good");tag(d.running?"运行正常":"服务未运行",d.running?"good":"wait");
         tag(d.https?"HTTPS 已验证":d.localHttps?"VPS 端 HTTPS 已验证":"HTTPS 待验证",d.https||d.localHttps?"good":"wait");
@@ -43,9 +47,18 @@
         if(d.incomplete)message("检测到已有文件，但未确认面板完整安装。可先检查 VPS 的现有安装。");
         else if(d.differentCert)message("公网返回的证书与 VPS 面板使用的证书不同。请检查域名指向或反向代理。");
         else if(d.missingLeaf)message("公网 TLS 握手成功。VPS 未返回面板证书指纹，面板身份待核实。");
-        else if(existing)message("已保留现有配置。请使用原管理员账号登录。");
+        else if(existing)message("已保留现有配置。请使用原管理员入口登录。");
+        else if(hiddify&&d.setupRequired){
+          tag("首次配置待完成","wait");
+          if(d.public&&hasAdminLink)message(d.certificateMode?"打开官方管理员入口，在引导中设置密码并继续首次配置。":
+            "打开官方管理员入口，在引导中设置密码并添加域名。");
+          else message(hasAdminLink?"已取得官方管理员入口，公网访问验证待完成。请核对云安全组及证书，或从可信管理环境执行 sudo hiddify admin。":
+            "尚无符合校验条件的 HTTPS 管理员入口。请在 VPS 上运行 sudo hiddify admin，并在官方引导中设置密码和域名。");
+        }
         else if(!d.public)message("面板已安装。可检查云安全组和面板端口的公网入站后再访问。")}
-      q("[data-meta]").textContent=[d.mode+" · "+d.identity,d.port?"面板 "+d.port+"/TCP":"",d.subPort?"订阅 "+d.subPort+"/TCP":"",failed?d.code:""].filter(Boolean).join("　·　");
+      const meta=q("[data-meta]");
+      meta.textContent=[d.mode&&d.identity?d.mode+" · "+d.identity:"",d.port?"面板 "+d.port+"/TCP":"",d.subPort?"订阅 "+d.subPort+"/TCP":"",failed?d.code:""].filter(Boolean).join("　·　");
+      meta.hidden=!meta.textContent;
       function fallback(value){const a=el("textarea","clip");a.readOnly=true;a.value=value;root.append(a);const prior=document.activeElement;
         try{a.focus({preventScroll:true});a.select();return document.execCommand("copy")}catch{return false}
         finally{a.remove();prior?.focus?.({preventScroll:true})}}
@@ -55,23 +68,24 @@
         const manual=q("[data-manual]");manual.hidden=copied;q("textarea").value=copied?"":value;
         if(!copied){q("textarea").focus();q("textarea").select()}feedback(copied?"已复制"+label:"请复制已选中的内容。")}
       function tile(label,value,key){if(!value)return;const section=el("section","tile"+(key==="url"?" main":""));
-        const hidden=key==="password",shown=el("span","value",hidden?"••••••••••••":value),actions=el("div","actions");
+        const hidden=key==="password"||(hiddify&&key==="url"),shown=el("span","value",hidden?"••••••••••••":value),actions=el("div","actions");
         section.dataset.item=key;section.append(el("h3",null,label),shown,actions);
         if(hidden){const reveal=el("button",null,"显示");reveal.type="button";reveal.setAttribute("aria-pressed","false");
           reveal.onclick=()=>{const on=reveal.getAttribute("aria-pressed")!=="true";reveal.setAttribute("aria-pressed",String(on));shown.textContent=on?value:"••••••••••••";reveal.textContent=on?"隐藏":"显示"};actions.append(reveal)}
         const btn=el("button",null,"复制");btn.type="button";btn.setAttribute("aria-label","复制"+label);
         btn.onclick=()=>copy(value,label);actions.append(btn);q("[data-items]").append(section)}
-      if(!failed){tile("HTTPS 面板地址",d.url,"url");tile("初始管理员用户名",d.admin,"admin");tile("初始管理员密码",d.password,"password");
-        tile("证书路径",d.cert,"cert");tile("私钥路径",d.key,"key");q("[data-open]").hidden=!d.url||!d.public}
-      const mcp=q("[data-mcp]");if(!failed&&!d.incomplete){mcp.hidden=false;
+      if(!failed){tile(hiddify?"官方管理员入口（私密）":"HTTPS 面板地址",d.url,"url");tile("初始管理员用户名",d.admin,"admin");tile("初始管理员密码",d.password,"password");
+        tile("证书路径",d.cert,"cert");tile("私钥路径",d.key,"key");q("[data-open]").hidden=!hasAdminLink||!d.public}
+      const mcp=q("[data-mcp]");if(xui&&!failed&&!d.incomplete){mcp.hidden=false;
         if(d.mcp){tag("MCP · "+d.mcp.alias,"good");mcp.textContent="查看 MCP 连接"}
         else if(d.mcpNotice){const note=el("p","msg",d.mcpNotice);mcp.closest("footer").before(note)}}
       async function follow(kind,btn,ref=d.id){const prompt=kind+" · "+ref;
-        if(!window.openai?.sendFollowUpMessage){if(kind==="打开 3X-UI 面板")await copy(d.url,"面板地址");else await copy(prompt,"指令");return}
+        if(!window.openai?.sendFollowUpMessage){if(kind==="打开 "+label+" 面板"&&d.url)await copy(d.url,"面板地址");else await copy(prompt,"指令");return}
         btn.disabled=true;try{await window.openai.sendFollowUpMessage({prompt,title:kind});feedback("已提交")}
         catch{feedback("提交未完成，可以重试。")}finally{btn.disabled=false}}
-      q("[data-open]").onclick=e=>follow("打开 3X-UI 面板",e.currentTarget);
-      q("[data-retry]").onclick=e=>follow("重试 3X-UI 部署",e.currentTarget);
+      if(hiddify)q("[data-open]").textContent="打开官方管理员入口 ↗";
+      q("[data-open]").onclick=e=>follow("打开 "+label+" 面板",e.currentTarget);
+      q("[data-retry]").onclick=e=>follow("重试 "+label+" 部署",e.currentTarget);
       mcp.onclick=()=>d.mcp?follow("查询 3X-UI MCP",mcp,d.mcp.alias):follow("添加 3X-UI MCP",mcp);
     })();
   </script>

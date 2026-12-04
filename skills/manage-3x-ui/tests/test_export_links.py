@@ -70,7 +70,7 @@ class ExportTests(unittest.TestCase):
 
     def test_compact_label_replaces_only_the_fragment_and_deduplicates_aliases(self):
         base = "hysteria2://TEST_SECRET@hk.example.invalid:54443?alpn=h3&sni=hk.example.invalid&obfs-password=A%23B%2BC"
-        rows = [base + "#Long-Hysteria2-import-name", base + "#Alias%20with%20spaces", base]
+        rows = [base + "#HK-Hysteria2-hk-hy2-24443", base + "#Alias%20with%20spaces", base]
         for status in ("created", "unchanged"):
             run = self.invoke(rows, "--compact", "261202", "hk")
             self.assertEqual(run.returncode, 0, run.stderr)

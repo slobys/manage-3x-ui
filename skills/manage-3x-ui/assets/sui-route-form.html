@@ -1,0 +1,325 @@
+<div id="__PANEL_CARD__" class="viz-dotted-background" lang="zh-CN">
+  <style>
+    #__PANEL_CARD__ {
+      color-scheme: light dark;
+      --rp-surface: light-dark(#fbfefc, #14221d);
+      --rp-head: light-dark(#ecf6ef, #1c3128);
+      --rp-input: light-dark(#fff, #172720);
+      --rp-ink: light-dark(#173b32, #e5f3eb);
+      --rp-muted: light-dark(#4b695e, #a9c6b8);
+      --rp-line: light-dark(#c4dace, #3c5749);
+      --rp-green: light-dark(#09614a, #8fdbc0);
+      --rp-on-green: light-dark(#fff, #142c23);
+      --rp-alert: light-dark(#8c252d, #f8a6a9);
+      font: 400 14px/1.5 "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      color: var(--rp-ink);
+    }
+    #__PANEL_CARD__ * { box-sizing: border-box; }
+    #__PANEL_CARD__ [hidden] { display: none !important; }
+    #__PANEL_CARD__ article {
+      width: 100%; max-width: 700px; margin-inline: auto;
+      background: var(--rp-surface); border: 1px solid var(--rp-line);
+      border-radius: 16px; overflow: hidden; container-type: inline-size;
+    }
+    #__PANEL_CARD__ header, #__PANEL_CARD__ footer { background: var(--rp-head); }
+    #__PANEL_CARD__ header { padding: 16px 100px 16px 20px; border-bottom: 1px solid var(--rp-line); }
+    #__PANEL_CARD__ h2 { font-size: 21px; margin: 0 0 2px; line-height: 1.3; }
+    #__PANEL_CARD__ :is(p, h3, dl, fieldset) { margin: 0; }
+    #__PANEL_CARD__ .secondary { color: var(--rp-muted); font-size: 12px; }
+    #__PANEL_CARD__ .body, #__PANEL_CARD__ .preview { padding: 16px 20px; display: grid; gap: 14px; }
+    #__PANEL_CARD__ .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+    #__PANEL_CARD__ .wide { grid-column: 1 / -1; }
+    #__PANEL_CARD__ .field { min-width: 0; display: grid; gap: 5px; }
+    #__PANEL_CARD__ label { min-width: 0; }
+    #__PANEL_CARD__ :is(textarea, select, input[type=text], input[type=password]) {
+      font: inherit; min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid var(--rp-line);
+      background: var(--rp-input); color: var(--rp-ink); border-radius: 8px;
+    }
+    #__PANEL_CARD__ textarea { resize: vertical; min-height: 58px; }
+    #__PANEL_CARD__ textarea::placeholder { color: var(--rp-muted); }
+    #__PANEL_CARD__ fieldset { border: 0; padding: 0; min-inline-size: 0; }
+    #__PANEL_CARD__ legend { padding: 0; margin-bottom: 5px; }
+    #__PANEL_CARD__ .visually-hidden {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    #__PANEL_CARD__ .mode, #__PANEL_CARD__ .choices { display: flex; flex-wrap: wrap; gap: 7px 12px; }
+    #__PANEL_CARD__ .mode label, #__PANEL_CARD__ .choices label {
+      display: inline-flex; gap: 6px; align-items: center; min-height: 34px;
+    }
+    #__PANEL_CARD__ .mode label { padding: 2px 10px; border: 1px solid var(--rp-line); border-radius: 8px; }
+    #__PANEL_CARD__ .mode label:has(:checked) { background: var(--rp-head); color: var(--rp-green); }
+    #__PANEL_CARD__ :is(input[type=radio], input[type=checkbox]) { accent-color: var(--rp-green); margin: 0; }
+    #__PANEL_CARD__ footer {
+      padding: 10px 20px; border-top: 1px solid var(--rp-line); display: flex;
+      align-items: center; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between;
+    }
+    #__PANEL_CARD__ button {
+      font: inherit; min-height: 37px; padding: 6px 14px; color: var(--rp-on-green);
+      background: var(--rp-green); border: 1px solid transparent; border-radius: 8px;
+    }
+    #__PANEL_CARD__ .preview { border-top: 1px solid var(--rp-line); gap: 8px; }
+    #__PANEL_CARD__ .preview h3 { font-size: 15px; }
+    #__PANEL_CARD__ .preview dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; }
+    #__PANEL_CARD__ .preview dt { color: var(--rp-muted); }
+    #__PANEL_CARD__ .preview dd { margin: 0; overflow-wrap: anywhere; }
+    #__PANEL_CARD__ .error { color: var(--rp-alert); }
+    @container (max-width: 430px) {
+      #__PANEL_CARD__ .fields { grid-template-columns: 1fr; }
+      #__PANEL_CARD__ :is(header, footer, .body, .preview) { padding-inline: 13px; }
+      #__PANEL_CARD__ header { padding-right: 92px; }
+    }
+    @media (pointer: coarse) {
+      #__PANEL_CARD__ :is(button, .mode label, .choices label) { min-height: 44px; }
+      #__PANEL_CARD__ :is(textarea, select, input[type=text], input[type=password]) { font-size: 16px; }
+    }
+  </style>
+  <article aria-labelledby="__PANEL_CARD__-title">
+    <header>
+      <h2 id="__PANEL_CARD__-title">新建分流规则</h2>
+      <p class="secondary" data-part="panel"></p>
+    </header>
+    <form novalidate>
+      <div class="body">
+        <fieldset>
+          <legend class="visually-hidden">分流方式</legend>
+          <div class="mode">
+            <label><input type="radio" name="mode" value="domain" checked> 按网站</label>
+            <label><input type="radio" name="mode" value="user"> 按用户</label>
+          </div>
+        </fieldset>
+        <div class="fields">
+          <label class="field" data-part="domainField">
+            哪些网站走指定出口
+            <textarea name="domains" rows="2" maxlength="1800" placeholder="api.example.com&#10;static.example.com"></textarea>
+            <span class="secondary">多个域名用换行或逗号分隔</span>
+          </label>
+          <label class="field" data-part="matchField">
+            要包含子域名吗
+            <select name="match">
+              <option value="exact">只包含填写的域名</option>
+              <option value="suffix">也包含子域名</option>
+            </select>
+          </label>
+          <label class="field" data-part="domainScope">
+            哪些人或节点使用
+            <select name="domainScope">
+              <option value="all">所有用户和节点</option>
+              <option value="inbounds">仅选中的节点</option>
+              <option value="user">仅选中的用户</option>
+            </select>
+          </label>
+          <label class="field" data-part="userField" hidden>
+            哪个用户使用
+            <select name="user">
+              <option value="">选择用户</option>
+            </select>
+          </label>
+          <label class="field" data-part="userScope" hidden>
+            哪些节点使用
+            <select name="userScope">
+              <option value="all">这个用户的所有节点</option>
+              <option value="inbounds">仅选中的节点</option>
+            </select>
+          </label>
+          <fieldset class="wide" data-part="inboundField" hidden>
+            <legend>选择节点</legend>
+            <div class="choices" data-part="inbounds"></div>
+          </fieldset>
+          <label class="field" data-part="outboundField">
+            从哪个出口出去
+            <select name="outbound">
+              <option value="">选择出口</option>
+              <option value="new">粘贴链接添加出口</option>
+            </select>
+          </label>
+          <div class="fields wide" data-part="newOutbound" hidden>
+            <label class="field wide">
+              出口节点链接
+              <input name="newLink" type="password" maxlength="8192" aria-describedby="__PANEL_CARD__-link-help"
+                autocomplete="off" spellcheck="false" placeholder="vless://、trojan://、hy2:// 等">
+              <span class="secondary" id="__PANEL_CARD__-link-help">粘贴单个节点链接，自动识别协议。</span>
+            </label>
+            <label class="field wide">
+              出口名称（选填）
+              <input name="newName" type="text" maxlength="32" placeholder="例如 东京出口">
+            </label>
+          </div>
+        </div>
+        <p class="error" data-part="error" role="alert" hidden></p>
+        <p class="secondary" data-part="status" role="status" hidden></p>
+        <label class="field" data-part="manual" hidden>
+          复制以下加密内容并发回本聊天
+          <textarea data-part="wire" readonly rows="3"></textarea>
+        </label>
+      </div>
+      <footer>
+        <p class="secondary">指定网站的规则优先。提交后连接可能短暂中断。</p>
+        <button class="cursor-interaction" type="submit" data-part="submit">提交规则</button>
+      </footer>
+    </form>
+  </article>
+  <script type="application/json" data-part="data">__PANEL_DATA__</script>
+  <script>
+    (() => {
+      __SEAL_CARD__
+      const root = document.getElementById("__PANEL_CARD__");
+      const part = name => root.querySelector('[data-part="' + name + '"]');
+      const model = JSON.parse(part("data").textContent);
+      const { clients, inbounds, outbounds } = model;
+      const form = root.querySelector("form");
+      const field = name => form.elements.namedItem(name);
+      const value = name => field(name).value;
+      const schemes = new Map(Object.entries({
+        vless: "VLESS", vmess: "VMess", trojan: "Trojan", hy: "Hysteria", hysteria: "Hysteria",
+        hy2: "Hysteria 2", hysteria2: "Hysteria 2", anytls: "AnyTLS", tuic: "TUIC",
+        ss: "Shadowsocks", shadowsocks: "Shadowsocks", socks: "SOCKS5", socks5: "SOCKS5",
+        http: "HTTP 代理", https: "HTTPS 代理", http2: "NaiveProxy",
+        "naive+https": "NaiveProxy", "naive+quic": "NaiveProxy"
+      }));
+      const isDomainMode = () => value("mode") === "domain";
+      const selectedUser = () => clients.find(client => client.id === Number(value("user")));
+      const selectedIds = () => new Set(Array.from(
+        part("inbounds").querySelectorAll(":checked"), option => Number(option.value)));
+      const show = (name, visible) => { part(name).hidden = !visible; };
+
+      part("panel").textContent = model.panel;
+      for (const client of clients) {
+        field("user").add(new Option(client.label + " · " + client.inbounds.length + " 个节点", client.id));
+      }
+      for (const [index, outbound] of outbounds.entries()) {
+        const select = field("outbound");
+        select.add(new Option(outbound.label, String(index)), select.options[select.options.length - 1]);
+      }
+      if (model.allowNewOutbound === false) field("outbound").options[field("outbound").options.length - 1].remove();
+
+      function refresh() {
+        const domainMode = isDomainMode();
+        const scope = value("domainScope");
+        const usesUser = !domainMode || scope === "user";
+        const chooseInbounds = (domainMode && scope === "inbounds") ||
+          (usesUser && value("userScope") === "inbounds" && Boolean(selectedUser()));
+        show("domainField", domainMode);
+        show("matchField", domainMode);
+        show("domainScope", domainMode);
+        show("userField", usesUser);
+        show("userScope", usesUser);
+        show("inboundField", chooseInbounds);
+        show("newOutbound", value("outbound") === "new");
+        const activeIds = selectedIds();
+        const allowed = usesUser
+          ? inbounds.filter(inbound => selectedUser()?.inbounds.includes(inbound.id))
+          : inbounds;
+        const options = allowed.map(inbound => {
+          const label = document.createElement("label");
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.name = "inbound";
+          checkbox.value = inbound.id;
+          checkbox.checked = activeIds.has(inbound.id);
+          label.append(checkbox, document.createTextNode(inbound.label));
+          return label;
+        });
+        part("inbounds").replaceChildren(...options);
+      }
+
+      function clearResult() {
+        show("error", false);
+        show("status", false);
+        show("manual", false);
+        part("wire").value = "";
+      }
+
+      function error(message, control) {
+        part("error").textContent = message;
+        show("error", true);
+        control?.focus();
+      }
+
+      function normalizeDomain(text) {
+        const name = text.replace(/\.$/, "").toLowerCase();
+        if (/[:/@?#%\\\s]/.test(name)) return "";
+        try {
+          const host = new URL("https://" + name).hostname;
+          const labels = host.split(".");
+          return host.length <= 253 && labels.length > 1 && /[a-z]/.test(labels.at(-1)) &&
+            labels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ? host : "";
+        } catch {
+          return "";
+        }
+      }
+
+      function linkProtocol(raw) {
+        const singleLink = /^([a-z0-9+]+):\/\/\S+$/i.exec(raw.trim());
+        const scheme = singleLink?.[1].toLowerCase();
+        if (scheme === "http" || scheme === "https") {
+          const authority = raw.trim().slice(scheme.length + 3).split(/[?#]/, 1)[0];
+          if (authority.includes("/") || !/:\d{1,5}$/.test(authority)) return "";
+        }
+        return schemes.get(scheme) || "";
+      }
+
+      form.addEventListener("input", clearResult);
+      form.addEventListener("change", event => {
+        if (event.target.name !== "inbound") refresh();
+      });
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const submit = part("submit");
+        if (submit.disabled) return;
+        clearResult();
+        const domainMode = isDomainMode();
+        const scope = value("domainScope");
+        const usesUser = !domainMode || scope === "user";
+        const user = selectedUser();
+        let domains = [];
+        if (domainMode) {
+          domains = [...new Set(value("domains").trim().split(/[\s,，;；]+/).filter(Boolean).map(normalizeDomain))];
+          if (!domains.length || domains.includes("")) return error("请输入有效域名，例如 api.example.com。", field("domains"));
+          if (domains.length > 30) return error("每张卡最多可提交 30 个域名。", field("domains"));
+        }
+        if (usesUser && !user) return error("请选择用户。", field("user"));
+        const limited = !part("inboundField").hidden;
+        const chosen = selectedIds();
+        const affected = inbounds.filter(inbound =>
+          (!usesUser || user.inbounds.includes(inbound.id)) && (!limited || chosen.has(inbound.id)));
+        if (!affected.length) return error("请至少选择一个入站。", part("inbounds").querySelector("input"));
+        if (!value("outbound")) return error("请选择出站。", field("outbound"));
+        const isNew = value("outbound") === "new";
+        const newName = value("newName").trim();
+        const protocol = isNew ? linkProtocol(value("newLink")) : "";
+        if (isNew && !protocol) return error("请粘贴单个出站节点链接，例如 vless:// 或 trojan://。", field("newLink"));
+        if (!globalThis.crypto?.subtle) return error("当前环境无法加密提交，请在 Codex 中使用原表单。", submit);
+        const destination = isNew ? {link: value("newLink").trim(), name: newName}
+          : {index: Number(value("outbound"))};
+        submit.disabled = true;
+        try {
+          const values = {mode: value("mode"), domains, match: value("match"),
+            user: usesUser ? user.id : null, inbounds: limited ? affected.map(inbound => inbound.id) : [],
+            destination};
+          const heading = model.heading || "提交 S-UI 分流";
+          const wire = await sealCard(model, values, heading);
+          if (typeof window.openai?.sendFollowUpMessage === "function") {
+            try {
+              await window.openai.sendFollowUpMessage({prompt: wire, title: heading});
+              part("status").textContent = "已提交，应用结果将在本聊天中返回。";
+              show("status", true);
+              field("newLink").value = "";
+              return;
+            } catch (failure) {
+              if (failure?.name === "AbortError") return;
+            }
+          }
+          field("newLink").value = "";
+          part("wire").value = wire;
+          show("manual", true);
+          part("wire").select();
+        } catch {
+          error("生成加密提交失败，请重试。", submit);
+        } finally {
+          submit.disabled = false;
+        }
+      });
+      refresh();
+    })();
+  </script>
+</div>

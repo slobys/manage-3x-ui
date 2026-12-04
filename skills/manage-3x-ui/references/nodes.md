@@ -2,12 +2,12 @@
 
 ## 用一句话创建节点
 
-登记过的面板和地区目录使用技能首页的 `node` 命令或桌面端的 `panel.inChat`。按名确认会核对原卡、实时面板 GUID、账号及订阅身份；已选客户端与独立客户端走同一创建和交付入口。只在已选 REALITY 且目标面板没有模板时探测一个候选目标。用户明确需要自定义非目录服务器或当前宿主直接提供了本机登记中没有的原目录 MCP 时，可沿用适配器。
+登记过的面板和地区目录使用技能首页的 `panel.inChat`。按名确认会核对原卡、实时面板 GUID、账号及订阅身份；已选客户端与独立客户端走同一创建和交付入口。只在已选 REALITY 且目标面板没有模板时探测一个候选目标。用户明确需要自定义非目录服务器或当前宿主直接提供了本机登记中没有的原目录 MCP 时，可沿用适配器。
 
 按名操作支持用户指定的两位地区码。默认回执使用青绿复制卡。重复提交同一选择会返回原回执；`verify` 可发起新的实测。若回执渲染失败，使用同一入口 `{mode:"receipt_text",id:结果.fallbackId}` 读取本次的三个链接，不重复测试。用户明确需要原始文本或宿主不能显示卡片时，也可以用 `deliver` 加 `format:"text"`。
 
 ```js
-const loader = "& '<加载技能的实际目录>/scripts/load_nodes.ps1'";
+const loader = '$base = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path ([Environment]::GetFolderPath("UserProfile")) ".codex" }; & (Join-Path $base "skills/manage-3x-ui/scripts/load_nodes.ps1")';
 const read = await tools.exec_command({cmd:loader,max_output_tokens:32000});
 const boot=JSON.parse(read.output);
 const load=src=>{const m={exports:{}}; Function("module",src)(m); return m.exports;};

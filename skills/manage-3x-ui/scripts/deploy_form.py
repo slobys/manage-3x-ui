@@ -21,6 +21,11 @@ from client_host import host_name
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 VERSION = "v3.12.0"
+PANELS = {
+    "3x-ui": ("3X-UI", VERSION),
+    "s-ui": ("S-UI", "v1.6.9"),
+    "hiddify": ("Hiddify Manager", "v14.2.0"),
+}
 
 
 def private_dir(path):
@@ -82,8 +87,14 @@ def new_form(state, visual, *, asset="panel-form.html", stem="panel-form", statu
                                     serialization.NoEncryption()).decode("ascii")
     save_private(folder / "key.bin", {"pem": private_pem, "issued": int(time.time()),"binding":binding})
     pub = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-    model = {**(display or {}),"id": token, "key": base64.b64encode(pub).decode(), "version": VERSION,"host":host_name()}
+    model = {"version": VERSION, **(display or {}),"id": token, "key": base64.b64encode(pub).decode(), "host":host_name()}
     return {"status":status,"visualPath":render(visual,asset,model,stem+"-"+token)}
+
+
+def panel_form(state, visual, panel):
+    label, version = PANELS[panel]
+    return new_form(state, visual, display={"panel":panel,"label":label,"version":version},
+                    binding={"panel":panel} if panel != "3x-ui" else None)
 
 
 def split_wire(wire, heading="部署 3X-UI"):
@@ -99,9 +110,29 @@ def split_wire(wire, heading="部署 3X-UI"):
     return match[1], [base64.urlsafe_b64decode(b + "=" * (-len(b) % 4)) for b in data.groups()]
 
 
-def open_form(folder, token, parts):
-    fields,_=decrypt_form(folder,token,parts)
-    return validate(fields)
+def open_form(folder, token, parts, panel="3x-ui"):
+    fields,binding=decrypt_form(folder,token,parts)
+    if binding != (None if panel=="3x-ui" else {"panel":panel}):
+        raise ValueError("加密提交的面板类型与原卡不一致，请从原卡提交")
+    if panel=="3x-ui":
+        return validate(fields)
+    if not isinstance(fields,dict) or {"autoMcp","dualSubscriptions"} & fields.keys():
+        raise ValueError("此面板不支持 3X-UI 的 MCP 或订阅选项")
+    if panel=="hiddify":
+        if (type(fields.get("freshServer")) is not bool or not fields["freshServer"] or
+                fields.get("admin") != "" or fields.get("password") != "" or fields.get("ufw") is not False or
+                fields.get("panelPort") != 443):
+            raise ValueError("请确认使用干净的 Ubuntu VPS；Hiddify 的端口、凭据和防火墙由官方流程管理")
+        fields={k:v for k,v in fields.items() if k!="freshServer"}
+    d=validate(fields)
+    if panel=="hiddify":
+        if len(d["domain"])>64:
+            raise ValueError("Hiddify 原生证书签发要求域名不超过 64 字符")
+        d.pop("admin")
+        d.pop("password")
+    elif d["password"].lower() in {"admin","password"} or len(d["password"]) < 12:
+        raise ValueError("S-UI 管理员密码需要至少 12 个字符；留空可自动生成")
+    return {**d,"panel":panel}
 
 
 def decrypt_form(folder, token, parts):

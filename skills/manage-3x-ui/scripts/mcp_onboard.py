@@ -81,6 +81,8 @@ def attach_deployment(state,token,*,automatic=False):
     # Caller holds the deployment-specific lock. Its install result is already durable.
     folder=state/valid_id(token)
     panel=read_private(folder/"result.bin")
+    if panel.get("panel","3x-ui")!="3x-ui":
+        raise ConnectError("当前 MCP 接入仅支持 3X-UI；S-UI 和 Hiddify Manager 只支持部署。")
     panel.pop("autoMcpPending",None)
     base=panel.get("url") or ""
     if panel.get("kind") not in ("created","existing"):
