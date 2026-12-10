@@ -72,7 +72,7 @@ def matching_outbound(rows, host, inbound, credential, reality_client=None):
     return matches[0] if len(matches) == 1 else None
 
 
-def relay(core, curl, outbound, folder):
+def relay(core, curl, outbound, folder, *, include_address=False):
     with closing(socket.socket()) as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -95,11 +95,19 @@ def relay(core, curl, outbound, folder):
                     return {"verified": False, "diagnostic": "本机验收客户端未启动"}
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     connectivity = pool.submit(fetch, curl, port, False)
-                    location = pool.submit(fetch, curl, port, True)
+                    options = {"include_address":True} if include_address else {}
+                    location = pool.submit(fetch, curl, port, True, **options)
                     status, _ = connectivity.result()
                     country, _ = location.result()
+                address = None
+                if isinstance(country,dict):
+                    address = country.get("address")
+                    country = country.get("country")
                 if status == 204 or country:
-                    return {"verified": True, "httpStatus": 204 if status == 204 else 200, "country": country}
+                    result = {"verified":True,"httpStatus":204 if status == 204 else 200,"country":country}
+                    if address:
+                        result["address"] = address
+                    return result
                 return {"verified": False, "attempted": True, "diagnostic": "本机经该节点访问 HTTPS 未通过"}
             finally:
                 if client.poll() is None:
@@ -107,17 +115,22 @@ def relay(core, curl, outbound, folder):
                 client.wait(timeout=7)
 
 
-def verify_node(session, inbound, credential, reality_client, link, sub_url, folder):
+def subscription_sources(url):
+    if url:
+        try:
+            return native_subscription(url)
+        except (ValueError, OSError, HTTPException, AttributeError):
+            pass
+    return []
+
+
+def verify_node(session, inbound, credential, reality_client, link, sub_url, folder, *, sources=None):
     core = shutil.which(os.environ.get("SING_BOX_BIN") or "sing-box")
     curl = shutil.which("curl.exe") or shutil.which("curl")
     if not core or not curl:
         return {"verified": False, "diagnostic": "本机缺少 sing-box 或 curl，节点实连待验证"}
-    sources = []
-    if sub_url:
-        try:
-            sources = native_subscription(sub_url)
-        except (ValueError, OSError, HTTPException, AttributeError):
-            pass
+    if sources is None:
+        sources = subscription_sources(sub_url)
     try:
         selected = matching_outbound(sources, session.host, inbound, credential, reality_client)
         if not selected:

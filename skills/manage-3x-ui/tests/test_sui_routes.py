@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import sui_routes as routes
+import sui_route_receipt as receipt
 from deploy_form import read_private, save_private
 from mcp_panel import ConnectError
 from named_nodes import Worker, XRAY_ROUTE_HEADING
@@ -49,8 +50,12 @@ class ExamplePanel:
             return {"OK": self.test_ok, "Delay": 15}
         raise AssertionError(action)
 
-    def rows(self, kind):
-        return deepcopy(self.objects[kind])
+    def rows(self, kind, identifier=None):
+        rows = deepcopy(self.objects[kind])
+        if identifier is None:
+            return rows
+        ids = {int(value) for value in str(identifier).split(",")}
+        return [row for row in rows if row["id"] in ids]
 
     def save(self, kind, data, *, action="new"):
         self.writes.append((kind, action))
@@ -80,7 +85,7 @@ class TestSuiRoutes(unittest.TestCase):
         self.deploy = "9" * 32
         (self.work / "3x-ui-deploy" / self.deploy).mkdir(parents=True)
         self.enterContext(patch.object(routes, "deployment", return_value={"name": "S-UI"}))
-        self.enterContext(patch.object(routes, "SuiSession", return_value=self.panel))
+        self.session_factory=self.enterContext(patch.object(routes, "SuiSession", return_value=self.panel))
         self.enterContext(patch.object(routes, "wait_restart"))
         self.receipt_file = self.work / "receipt.html"
         self.receipt_file.touch()
@@ -122,6 +127,7 @@ class TestSuiRoutes(unittest.TestCase):
 
     def test_new_card_submits_and_applies_once_even_if_same_fields_are_encrypted_twice(self):
         model = self.model(routes.make_form(self.work, "chat", self.deploy))
+        self.session_factory.reset_mock()
         fields = {"mode": "user", "match": "exact", "domains": [], "user": 1, "inbounds": [],
                   "destination": {"index": 0}}
         first = routes.reply(self.work, "chat", seal(model, fields))
@@ -130,7 +136,20 @@ class TestSuiRoutes(unittest.TestCase):
         self.assertEqual(first["status"], "route_applied")
         self.assertEqual(first["visualPath"], str(self.receipt_file))
         self.assertEqual(self.panel.writes, [("config", "edit")])
+        self.session_factory.assert_called_once()
         self.assertEqual(self.panel.config["route"]["rules"][-1]["auth_user"], ["fixture-credential"])
+
+    def test_recheck_reads_the_applied_plan_without_writing_a_rule(self):
+        model=self.model(routes.make_form(self.work,"chat",self.deploy))
+        original=routes.reply(self.work,"chat",seal(model,{"mode":"user","match":"exact","domains":[],
+                                         "user":1,"inbounds":[1],"destination":{"index":0}}))
+        plan_id=next(iter((self.work/"s-ui-route-plans").iterdir())).name
+        with patch.object(routes,"test_outbound",wraps=routes.test_outbound) as outbound:
+            checked=routes.reply(self.work,"chat",routes.RECHECK+" · "+plan_id)
+        outbound.assert_called_once()
+        self.assertEqual(checked["visualPath"],original["visualPath"])
+        self.assertTrue(checked["reverified"])
+        self.assertEqual(self.panel.writes,[("config","edit")])
 
     def test_failed_new_outbound_leaves_original_routes_and_outputs(self):
         confirm = self.preview({"link": "trojan://mock-secret@proxy.example.test:443", "name": "出口 A"})
@@ -155,6 +174,44 @@ class TestSuiRoutes(unittest.TestCase):
         updated, _ = routes.place_rule(initial, {"domain": ["example.test"], "action": "route", "outbound": "b"})
         self.assertEqual([row.get("outbound") for row in updated["route"]["rules"]], [None, "b", "a", "direct"])
         self.assertEqual(len(initial["route"]["rules"]), 3)
+
+
+class RouteClientVerification(unittest.TestCase):
+    def test_returned_receipt_and_machine_result_share_client_proofs(self):
+        folder=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        panel=ExamplePanel()
+        inbounds={1:panel.objects["inbounds"][0],
+                  2:{"id":2,"tag":"in-two","type":"hysteria2","listen_port":2055,"enable":True}}
+        clients={1:{**panel.objects["clients"][0],"inbounds":[1,2],
+                     "links":[{"uri":str(i),"type":"local","remark":row["tag"]} for i,row in inbounds.items()],
+                     "config":{"vless":{"uuid":"fixture"},"hysteria2":{"password":"fixture"}}}}
+        rule={"auth_user":["fixture-credential"],"inbound":["in-two"],"outbound":"fixture-us"}
+        plan={"rule":rule,"tag":"fixture-us","new":True,"after":{"route":{"rules":[rule]}},
+              "result":{"configVerified":True,"outboundTest":{"delayMs":15}}}
+        panel.host="example.test"
+        panel.objects["tls"]=[]
+        panel.objects["clients"]=list(clients.values())
+        panel.objects["inbounds"]=list(inbounds.values())
+        native=[{"tag":"fixture"}]
+
+        def proof(session, inbound, *_, sources=None):
+            self.assertIs(session,panel)
+            self.assertIs(sources,native)
+            return {"verified":True,"httpStatus":204,"country":"US" if inbound["id"]==2 else "HK"}
+
+        with patch.object(panel,"request",return_value={"subURI":"https://example.test/sub/"}), \
+                patch.object(panel,"rows",wraps=panel.rows) as rows, \
+                patch.object(receipt,"verify_node",side_effect=proof) as relay, \
+                patch.object(receipt,"subscription_sources",return_value=native) as export:
+            path=receipt.receipt(folder,"test",plan,panel,(inbounds,clients,[]))
+        export.assert_called_once()
+        self.assertEqual(relay.call_count,2)
+        self.assertEqual({call.args for call in rows.call_args_list},
+                         {("clients","1"),("inbounds","1,2"),("tls",)})
+        self.assertTrue(Path(path).is_file())
+        self.assertTrue(plan["result"]["fullPathVerified"])
+        self.assertEqual(plan["result"]["clientVerification"]["target"]["country"],"美国")
+        self.assertEqual(plan["result"]["clientVerification"]["control"]["country"],"香港")
 
 
 class TestXrayRouteCardEnvelope(unittest.TestCase):

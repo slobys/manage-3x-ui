@@ -26,6 +26,9 @@ PANELS = {
     "s-ui": ("S-UI", "v1.6.9"),
     "hiddify": ("Hiddify Manager", "v14.2.0"),
 }
+HIDDIFY_COMMON_PASSWORDS = {"password","password1","passw0rd","123456789","1234567890","12345678","qwerty123",
+                            "qwertyuiop","iloveyou","admin123","administrator","letmein123","welcome123",
+                            "abc123456","hiddify","hiddify123"}
 
 
 def private_dir(path):
@@ -93,7 +96,7 @@ def new_form(state, visual, *, asset="panel-form.html", stem="panel-form", statu
 
 def panel_form(state, visual, panel):
     label, version = PANELS[panel]
-    return new_form(state, visual, display={"panel":panel,"label":label,"version":version},
+    return new_form(state, visual, display={"panel":panel,"label":label,"version":version,"hiddifySetup":panel=="hiddify"},
                     binding={"panel":panel} if panel != "3x-ui" else None)
 
 
@@ -118,18 +121,34 @@ def open_form(folder, token, parts, panel="3x-ui"):
         return validate(fields)
     if not isinstance(fields,dict) or {"autoMcp","dualSubscriptions"} & fields.keys():
         raise ValueError("此面板不支持 3X-UI 的 MCP 或订阅选项")
+    setup=None
     if panel=="hiddify":
+        setup=fields.get("hiddifySetup")
         if (type(fields.get("freshServer")) is not bool or not fields["freshServer"] or
-                fields.get("admin") != "" or fields.get("password") != "" or fields.get("ufw") is not False or
+                fields.get("admin") != "" or fields.get("ufw") is not False or
                 fields.get("panelPort") != 443):
-            raise ValueError("请确认使用干净的 Ubuntu VPS；Hiddify 的端口、凭据和防火墙由官方流程管理")
-        fields={k:v for k,v in fields.items() if k!="freshServer"}
+            raise ValueError("请确认使用干净的 Ubuntu VPS，并使用 Hiddify 的固定端口和官方管理员账号")
+        if "hiddifySetup" in fields:
+            if (not isinstance(setup,dict) or set(setup)!={"language","vless","hysteria2"} or
+                    setup["language"] not in ("zh","en") or any(type(setup[key]) is not bool for key in ("vless","hysteria2"))):
+                raise ValueError("请从原卡选择 Hiddify 面板语言和初始协议")
+            password=fields.get("password")
+            if (not isinstance(password,str) or len(password)<10 or len(set(password))<5 or "owner" in password.lower() or
+                    password.lower() in HIDDIFY_COMMON_PASSWORDS or
+                    any(not re.search(pattern,password) for pattern in ("[a-z]","[A-Z]","[0-9]"))):
+                raise ValueError("请使用至少 10 位、含大小写字母和数字的强密码，并避开常用密码与账户名称")
+        elif fields.get("password") != "":
+            raise ValueError("请使用新版 Hiddify 部署表单设置管理员密码")
+        fields={k:v for k,v in fields.items() if k not in ("freshServer","hiddifySetup")}
     d=validate(fields)
     if panel=="hiddify":
         if len(d["domain"])>64:
             raise ValueError("Hiddify 原生证书签发要求域名不超过 64 字符")
         d.pop("admin")
-        d.pop("password")
+        if setup is None:
+            d.pop("password")
+        else:
+            d["hiddifySetup"]=setup
     elif d["password"].lower() in {"admin","password"} or len(d["password"]) < 12:
         raise ValueError("S-UI 管理员密码需要至少 12 个字符；留空可自动生成")
     return {**d,"panel":panel}

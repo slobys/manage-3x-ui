@@ -1,5 +1,7 @@
 """Submit and report a domain or authenticated-user route on an existing S-UI panel."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from copy import deepcopy
 from hashlib import sha256
 from http.client import HTTPException
@@ -19,6 +21,7 @@ from sui_route_receipt import RECEIPT_VERSION, receipt as route_receipt
 PREVIEW = "预览 S-UI 分流"
 SUBMIT = "提交 S-UI 分流"
 APPLY = "应用 S-UI 分流"
+RECHECK = "复验 S-UI 分流"
 ROUTE_AGE = 86400
 CONTINUE_ACTIONS = {"sniff", "resolve", "route-options"}
 DOMAIN_FIELDS = {"domain", "domain_suffix", "domain_regex", "domain_keyword", "rule_set"}
@@ -42,14 +45,19 @@ def read_config(session):
     return config
 
 
+def enabled_inbounds(rows):
+    return {row["id"]: row for row in rows if row.get("enable") and row.get("tag")}
+
+
 def inventory(session):
-    inbounds = {row["id"]: row for row in session.rows("inbounds") if row.get("enable") and row.get("tag")}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        inbound_rows, client_rows, outbounds = pool.map(session.rows, ("inbounds","clients","outbounds"))
+    inbounds = enabled_inbounds(inbound_rows)
     clients = {}
-    for row in session.rows("clients"):
+    for row in client_rows:
         active = sorted(set(row.get("inbounds") or []) & inbounds.keys())
         if row.get("enable") and row.get("name") and active:
             clients[row["id"]] = {**row, "inbounds": active}
-    outbounds = session.rows("outbounds")
     return inbounds, clients, outbounds
 
 
@@ -243,7 +251,7 @@ def wait_restart(session, start, observed):
         if status.get("running") is True and type(uptime) is int and uptime <= time.monotonic() - start + 2:
             if uptime < observed or time.monotonic() >= start + 3:
                 return
-        time.sleep(.6)
+        time.sleep(.25)
     raise ValueError("未能确认 S-UI 新核心已启动")
 
 
@@ -316,24 +324,29 @@ def apply_plan(session, plan):
         raise failure
 
 
-def finish_receipt(work, plan_id, path, plan):
+def finish_receipt(work, plan_id, path, plan, *, session=None, fresh=False):
     result = plan["result"]
-    if (result.get("receiptVersion") == RECEIPT_VERSION and result.get("visualPath")
+    if (not fresh and result.get("receiptVersion") == RECEIPT_VERSION and result.get("visualPath")
             and Path(result["visualPath"]).is_file()):
         return result
     try:
-        with SuiSession(deployment(work, plan["deploy"])) as session:
-            if read_config(session) != plan["after"]:
+        active = nullcontext(session) if session else SuiSession(deployment(work, plan["deploy"]))
+        with active as panel:
+            if read_config(panel) != plan["after"]:
                 raise ValueError("当前路由已变化，请检查面板最新规则")
-            result["visualPath"] = route_receipt(work, plan_id, plan, session, inventory(session))
+            if fresh:
+                result = {**result, "outboundTest": test_outbound(panel,plan["tag"])}
+                plan["result"] = result
+            result["visualPath"] = route_receipt(work, plan_id, plan, panel, inventory(panel))
         result["receiptVersion"] = RECEIPT_VERSION
         save_private(path, plan)
-        return result
+        return {**result,"reverified":True} if fresh else result
     except PANEL_ERRORS:
-        return {**result, "receiptError": "规则已保存，暂时无法生成结果卡"}
+        message = "暂时无法复验当前分流，请核对面板状态" if fresh else "规则已保存，暂时无法生成结果卡"
+        return {**result, "receiptError": message}
 
 
-def apply_saved(work, thread, plan_id, *, result_only=False):
+def apply_saved(work, thread, plan_id, *, result_only=False, fresh=False):
     folder = work / "s-ui-route-plans" / plan_id
     path = folder / "plan.bin"
     if not path.is_file():
@@ -348,10 +361,12 @@ def apply_saved(work, thread, plan_id, *, result_only=False):
             if time.time() - plan["issued"] > ROUTE_AGE:
                 raise ValueError("预览已过期，请重新提交表单")
             deploy_id = plan["deploy"]
-            with locked(work / "3x-ui-deploy" / deploy_id), SuiSession(deployment(work, deploy_id)) as session:
-                plan["result"] = apply_plan(session, plan)
-            save_private(path, plan)
-        return finish_receipt(work, plan_id, path, plan)
+            with SuiSession(deployment(work, deploy_id)) as session:
+                with locked(work / "3x-ui-deploy" / deploy_id):
+                    plan["result"] = apply_plan(session, plan)
+                    save_private(path, plan)
+                return finish_receipt(work, plan_id, path, plan, session=session)
+        return finish_receipt(work, plan_id, path, plan, fresh=fresh)
 
 
 def submit(work, thread, wire):
@@ -363,12 +378,14 @@ def submit(work, thread, wire):
         plan = read_private(path) if path.is_file() else None
         if not plan or "result" not in plan:
             deploy_id = binding["deploy"]
-            with locked(work / "3x-ui-deploy" / deploy_id), SuiSession(deployment(work, deploy_id)) as session:
-                if plan is None:
-                    plan = prepare_plan(session, thread, fields, binding)
+            with SuiSession(deployment(work, deploy_id)) as session:
+                with locked(work / "3x-ui-deploy" / deploy_id):
+                    if plan is None:
+                        plan = prepare_plan(session, thread, fields, binding)
+                        save_private(path, plan)
+                    plan["result"] = apply_plan(session, plan)
                     save_private(path, plan)
-                plan["result"] = apply_plan(session, plan)
-                save_private(path, plan)
+                return finish_receipt(work, plan_id, path, plan, session=session)
         return finish_receipt(work, plan_id, path, plan)
 
 
@@ -376,6 +393,9 @@ def reply(work, thread, wire):
     wire = wire.strip()
     if wire.startswith(SUBMIT + " · "):
         return submit(work, thread, wire)
+    recheck = re.fullmatch(re.escape(RECHECK) + r" · (" + TOKEN + r")", wire)
+    if recheck:
+        return apply_saved(work, thread, recheck[1], result_only=True, fresh=True)
     match = re.fullmatch(re.escape(APPLY) + r" · (" + TOKEN + r")", wire)
     return apply_saved(work, thread, match[1]) if match else preview(work, thread, wire)
 

@@ -32,6 +32,7 @@
         <label><span>连接名称 <small>选填</small></span><input name="alias" placeholder="例如 3x-ui-hk" maxlength="32" spellcheck="false"></label>
         <label><span>两步验证码 <small>已启用时填写</small></span><input name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
       </div>
+      <label><span><input type="checkbox" name="remember" style="width:auto"> 在本机保存管理员登录信息，供面板管理卡查看</span></label>
       <footer><span class="caption">自动签发专用 Token，并验证 Xray 状态。</span><button type="button" class="primary push" data-submit>添加 MCP</button></footer>
     </form>
     <section data-ready hidden><div class="grid">
@@ -62,11 +63,12 @@
           if(f.alias.value.trim()&&!/^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/i.test(f.alias.value.trim())){
             f.alias.setCustomValidity("连接名可使用 1–32 位字母、数字和连字符，首尾使用字母或数字。");form.reportValidity();return}
           if(!globalThis.crypto?.subtle){say("请用支持 Web Crypto 的本机浏览器打开这张卡。");return}
-          btn.disabled=true;try{const wire=await sealCard(d,{base:f.base.value.trim(),alias:f.alias.value.trim(),user:f.user.value.trim(),password:f.password.value,otp:f.otp.value.trim()},"接入 3X-UI MCP");
+          btn.disabled=true;try{const wire=await sealCard(d,{base:f.base.value.trim(),alias:f.alias.value.trim(),user:f.user.value.trim(),password:f.password.value,otp:f.otp.value.trim(),remember:f.remember.checked},"接入 3X-UI MCP");
             if(await follow(wire,"添加 3X-UI MCP")){f.password.value="";f.otp.value="";btn.textContent="已提交"}else btn.disabled=false}
           catch{btn.disabled=false;say("加密提交失败，可以重试。")}}}
       else{q("[data-title]").textContent="3X-UI MCP 已接入";q("[data-ready]").hidden=false;tag("已验证");tag((d.codexTools ?? d.toolCount)+" 个工具");
         if(d.panelVersion)tag("面板 "+d.panelVersion);
+        if(typeof d.loginSaved==="boolean")tag(d.loginSaved?"管理员信息已保存":"管理员信息保存失败");
         const states={running:"运行中",stop:"已停止",stopped:"已停止",error:"异常",unknown:"状态未知"};
         tag("Xray "+(states[d.xrayState]||states.unknown));if(d.xrayVersion)tag("Xray "+d.xrayVersion);
         if(d.managed)tag("专用 Token · admin · 长期");const example="用 "+d.alias+" 查询 Xray 运行状态和版本号";

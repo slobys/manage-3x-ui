@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ import deploy_form
 import mcp_onboard as onboard
 import mcp_registry as registry
 import panel_deploy
-from mcp_panel import ConnectError,EndpointHidden,TokenRejected,endpoint_id,panel_base
+from mcp_panel import ConnectError,EndpointHidden,TemporaryConnectError,TokenRejected,endpoint_id,panel_base
 from test_panel_deploy import DeployTests as _DeployWire,fields
 wire_for=_DeployWire.wire
 del _DeployWire
@@ -63,11 +64,51 @@ class ConnectTests(unittest.TestCase):
             self.assertNotIn(secret,public)
         self.assertNotIn("fixture-admin-password",json.dumps(self.record()))
 
+    def test_prepared_install_still_proves_the_native_token(self):
+        self.assertEqual(self.attach(native_enabled=True)["codexTools"],44)
+        self.panel.login.assert_called_once()
+        self.panel.enable_mcp.assert_not_called()
+        self.panel.create_token.assert_called_once()
+        self.panel.close.assert_called_once()
+        self.proof.assert_called_once()
+        # Codex starts a standalone archive, which must contain its own HTTPS transport.
+        finished=subprocess.run([sys.executable,"-B","-E",str(registry.bridge_path()),"serve",self.identity],
+                                input=b"",capture_output=True,timeout=8)
+        self.assertEqual(finished.returncode,0,finished.stderr.decode(errors="replace"))
+
+    def test_automatic_retry_is_bounded_and_preserves_prepared_fallback(self):
+        token="a"*32
+        folder=self.root/token
+        folder.mkdir()
+        path=folder/"result.bin"
+        panel={"kind":"created","url":self.base,"public":True,"mcpPrepared":True,
+               "admin":"fixture","password":"fixture-only","autoMcpPending":True}
+        for failure,expected in ((TemporaryConnectError("transient"),[True,True]),
+                                 (EndpointHidden("hidden"),[True,False]),(ConnectError("auth"),[True])):
+            with self.subTest(failure=failure):
+                deploy_form.save_private(path,panel)
+                with patch.object(onboard,"attach",side_effect=[failure,{"alias":"fixture"}]) as attach:
+                    onboard.attach_deployment(self.root,token,automatic=True)
+                saved=deploy_form.read_private(path)
+                self.assertEqual([call.kwargs.get("native_enabled",False) for call in attach.call_args_list],expected)
+                self.assertEqual(saved.get("mcp")=={"alias":"fixture"},len(expected)==2)
+                self.assertIn("mcpEnrollment",saved["timingsMs"])
+                self.assertNotIn("autoMcpPending",saved)
+
     def test_normalized_namespace_collision_precedes_remote_writes(self):
         self.configs["alias_a"]={"command":"another"}
         with self.assertRaises(ConnectError):
             self.attach(requested="alias-a")
         self.panel.login.assert_not_called()
+
+    def test_remembered_admin_login_is_private_and_authenticates_once(self):
+        result=self.attach(remember=True,otp="123456")
+        self.assertTrue(result["loginSaved"])
+        self.panel.login.assert_called_once_with("admin","fixture-admin-password","123456")
+        login=deploy_form.read_private(registry.vault()/"panel-logins"/(self.identity+".bin"))
+        self.assertEqual(login,{"admin":"admin","password":"fixture-admin-password"})
+        self.assertNotIn("fixture-admin-password",json.dumps(self.record()))
+        self.assertNotIn("fixture-admin-password",json.dumps(result))
 
     def test_existing_direct_endpoint_is_reused(self):
         self.configs["legacy"]={"url":self.base+"panel/api/mcp"}

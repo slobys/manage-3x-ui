@@ -46,7 +46,7 @@ def install_bridge():
     source=Path(__file__).resolve().parent
     payload=io.BytesIO()
     with ZipFile(payload,"w") as package:
-        for name in ("card_file.py","client_host.py","deploy_form.py","mcp_panel.py","mcp_registry.py"):
+        for name in ("card_file.py","client_host.py","deploy_form.py","https_pool.py","mcp_panel.py","mcp_registry.py"):
             package.writestr(ZipInfo(name), (source/name).read_bytes(), compress_type=ZIP_DEFLATED)
         main=b"from runpy import run_module\nrun_module('mcp_registry',run_name='__main__')\n"
         package.writestr(ZipInfo("__main__.py"),main,compress_type=ZIP_DEFLATED)
@@ -196,7 +196,9 @@ class CodexConfig:
 
 
 def proof(record):
-    return NativeMcp(record["base"],record["token"]).verify()
+    with contextlib.closing(NativeMcp(record["base"],record["token"])) as client:
+        client.keep_alive()
+        return client.verify()
 
 
 def register_claude(alias, identity):
@@ -249,14 +251,31 @@ def legacy_client(conf):
 
 
 def legacy_proof(conf):
-    return legacy_client(conf).verify()
+    with contextlib.closing(legacy_client(conf)) as client:
+        client.keep_alive()
+        return client.verify()
 
 
 class NeedLogin(ConnectError):
     pass
 
 
-def attach(base,user="",password="",otp="",requested="",label=""):
+def verify_login(base,user,password,otp):
+    with contextlib.closing(WebPanel(base)) as panel:
+        panel.login(user,password,otp)
+        with contextlib.suppress(ConnectError):
+            panel.api("logout","关闭临时面板会话",{})
+
+
+def remember_login(folder,identity,user,password):
+    with contextlib.suppress(OSError,ValueError):
+        logins=private_dir(folder/"panel-logins")
+        save_private(logins/(identity+".bin"),{"admin":user,"password":password})
+        return True
+    return False
+
+
+def attach(base,user="",password="",otp="",requested="",label="",*,remember=False,native_enabled=False):
     from panel_deploy import locked
     base=panel_base(base)
     identity=endpoint_id(base)
@@ -268,7 +287,11 @@ def attach(base,user="",password="",otp="",requested="",label=""):
             for name,conf in configs.items():
                 if normalized_legacy(conf)==base:
                     result=legacy_proof(conf)
+                    if remember:
+                        verify_login(base,user,password,otp)
                     register_verified(result,name)
+                    if remember:
+                        result["loginSaved"]=remember_login(folder,identity,user,password)
                     return dict(result,alias=name,managed=False,reused=True)
             record=read_private(path) if path.is_file() else {}
             if record:
@@ -286,6 +309,7 @@ def attach(base,user="",password="",otp="",requested="",label=""):
                 record={"base":base,"alias":alias,"label":host_name().replace(" ","-")+"-"+alias+"-"+secrets.token_hex(8)}
             reused=bool(record.get("token"))
             result=None
+            authenticated=False
             if reused:
                 try:
                     result=proof(record)
@@ -296,9 +320,11 @@ def attach(base,user="",password="",otp="",requested="",label=""):
                 if not user or not password:
                     raise NeedLogin("请填写面板管理员登录信息。")
                 panel=WebPanel(base)
-                panel.login(user,password,otp)
                 try:
-                    panel.enable_mcp()
+                    panel.login(user,password,otp)
+                    authenticated=True
+                    if not native_enabled:
+                        panel.enable_mcp()
                     if record.get("token"):
                         try:
                             result=proof(record)
@@ -320,10 +346,16 @@ def attach(base,user="",password="",otp="",requested="",label=""):
                         record.update(token=minted["token"],tokenId=minted["id"],issuing=False)
                         save_private(path,record)
                 finally:
-                    with contextlib.suppress(Exception):panel.api("logout","关闭临时面板会话",{})
+                    if authenticated:
+                        with contextlib.suppress(Exception):panel.api("logout","关闭临时面板会话",{})
+                    panel.close()
             if result is None:
                 result=proof(record)
+            if remember and not authenticated:
+                verify_login(base,user,password,otp)
             register_verified(result,alias,identity)
+            if remember:
+                result["loginSaved"]=remember_login(folder,identity,user,password)
             return dict(result,alias=alias,managed=True,tokenId=record["tokenId"],reused=reused,scope="admin")
     except ValueError as exc:
         raise ConnectError("本机 MCP 注册记录正在使用或无法读取，请稍后重试。") from None

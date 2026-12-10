@@ -5,10 +5,12 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
+from urllib.request import Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import deploy_remote as remote
+from https_pool import HTTPSPool
 import mcp_onboard as onboard
 import mcp_panel
 import named_nodes
@@ -42,11 +44,14 @@ class FastOps(unittest.TestCase):
             with patch.object(remote,"DB",db),patch.object(remote,"run",return_value=listeners):
                 self.assertEqual(remote.configure_subscriptions(2097,"cert","key"),2098)
                 self.assertEqual(remote.configure_subscriptions(2097,"cert","key"),2098)
+                remote.write_settings({"mcpEnable":"true"})
+                remote.write_settings({"mcpEnable":"true"})
+                self.assertEqual(remote.settings()["mcpEnable"],"true")
             with closing(sqlite3.connect(db)) as con:
                 rows=con.execute("SELECT key,value FROM settings").fetchall()
                 self.assertEqual(len(rows),len(dict(rows)))
                 self.assertEqual(dict(rows),{"subEnable":"true","subClashEnable":"true","subCertFile":"cert",
-                    "subKeyFile":"key","subPort":"2098","subClashPath":"/existing/","other":"retained"})
+                    "subKeyFile":"key","subPort":"2098","subClashPath":"/existing/","other":"retained","mcpEnable":"true"})
 
     def test_named_lookup_skips_unrelated_credentials(self):
         with patch.object(onboard,"entries",return_value={"hk":{"url":"https://example.invalid/panel/api/mcp"}}), \
@@ -84,6 +89,7 @@ class FastOps(unittest.TestCase):
                     else:
                         remote.prepare_components({},record,marker)
                         self.assertTrue(panel.is_dir())
+                        self.assertEqual(set(record["timingsMs"]),{"certificate","package"})
                         self.assertEqual(json.loads(marker.read_text()),record)
                         with patch.object(remote,"issue",side_effect=AssertionError("duplicate issuance")):
                             remote.prepare_components({},record,marker)
@@ -104,6 +110,32 @@ class FastOps(unittest.TestCase):
             self.assertEqual(create.call_count,1)
             self.assertEqual(conn.request.call_count,3)
         client.close()
+
+    def test_web_pool_rechecks_peer_after_a_stale_read_and_never_retries_a_write(self):
+        conn, retry = Mock(), Mock()
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = b"{}"
+        response.status, response.will_close = 200, False
+        conn.getresponse.side_effect = [response, ConnectionResetError()]
+        retry.getresponse.side_effect = [response, ConnectionResetError()]
+        verify_peer = Mock()
+        transport = HTTPSPool("example.invalid",443,Mock(),1,Mock(),verify_peer=verify_peer)
+        read = Request("https://example.invalid/state?view=1")
+        write = Request("https://example.invalid/state",data=b"{}")
+        with patch("https_pool.HTTPSConnection",side_effect=[conn,retry]) as create:
+            self.assertEqual(transport.read(read,64,retry_read=True)[2],b"{}")
+            self.assertEqual(transport.read(read,64,retry_read=True)[2],b"{}")
+            with self.assertRaises(ConnectionResetError):
+                transport.read(write,64)
+            with self.assertRaisesRegex(ValueError,"origin"):
+                transport.read(Request("https://other.invalid/state"),64)
+        self.assertEqual(create.call_count,2)
+        self.assertEqual([call.args[0] for call in verify_peer.call_args_list],[conn.sock,retry.sock])
+        self.assertEqual(retry.request.call_args.args[:2],("POST","/state"))
+        self.assertEqual(retry.request.call_count,2)
+        conn.close.assert_called_once()
+        retry.close.assert_called_once()
 
 if __name__=="__main__":
     unittest.main()

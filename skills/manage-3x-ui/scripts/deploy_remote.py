@@ -91,7 +91,7 @@ def settings():
     try:
         with contextlib.closing(sqlite3.connect(DB.as_uri()+"?mode=ro", uri=True, timeout=4)) as db:
             return dict(db.execute("SELECT key,value FROM settings WHERE key IN "
-                                   "('webPort','webBasePath','webCertFile','webKeyFile','webListen','subEnable','subPort','subListen')"))
+                                   "('webPort','webBasePath','webCertFile','webKeyFile','webListen','subEnable','subPort','subListen','mcpEnable')"))
     except sqlite3.Error:
         return {}
 
@@ -139,15 +139,7 @@ def allow_port(port, enabled):
         run(["ufw", "allow", str(port)+"/tcp"], "UFW")
 
 
-def configure_subscriptions(panel_port, cert, key):
-    # The version-pinned fresh database is offline. Preserve its generated subscription paths.
-    listeners=run(["ss","-Hltn"],"PORT_CHECK").stdout.decode(errors="replace").splitlines()
-    used={line.split()[3].rsplit(":",1)[-1] for line in listeners if len(line.split())>=4}
-    candidates=itertools.chain(range(2096,65536),range(1024,2096))
-    port=next((n for n in candidates if n!=panel_port and str(n) not in used),None)
-    if port is None:
-        raise Fault("SUB_PORT")
-    fields={"subEnable":"true","subClashEnable":"true","subCertFile":cert,"subKeyFile":key,"subPort":str(port)}
+def write_settings(fields):
     with contextlib.closing(sqlite3.connect(DB.as_uri()+"?mode=rw",uri=True,timeout=4)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         for name,value in fields.items():
@@ -158,6 +150,17 @@ def configure_subscriptions(panel_port, cert, key):
                 raise Fault("CONFIG")
         if any(db.execute("SELECT value FROM settings WHERE key=?",(k,)).fetchone()!=(v,) for k,v in fields.items()):
             raise Fault("CONFIG")
+
+
+def configure_subscriptions(panel_port, cert, key):
+    # The version-pinned fresh database is offline. Preserve its generated subscription paths.
+    listeners=run(["ss","-Hltn"],"PORT_CHECK").stdout.decode(errors="replace").splitlines()
+    used={line.split()[3].rsplit(":",1)[-1] for line in listeners if len(line.split())>=4}
+    candidates=itertools.chain(range(2096,65536),range(1024,2096))
+    port=next((n for n in candidates if n!=panel_port and str(n) not in used),None)
+    if port is None:
+        raise Fault("SUB_PORT")
+    write_settings({"subEnable":"true","subClashEnable":"true","subCertFile":cert,"subKeyFile":key,"subPort":str(port)})
     return port
 
 
@@ -171,7 +174,7 @@ def certbot_for(ip_mode, *, state=None):
     state = STATE if state is None else state
     system = shutil.which("certbot")
     if not system and not ip_mode:
-        install_packages(["certbot", "ca-certificates", "openssl"])
+        install_packages(["certbot","ca-certificates","openssl","curl"])
         system = shutil.which("certbot")
     private = state / "certbot/bin/certbot"
     for path in (system, str(private) if private.exists() else None):
@@ -184,7 +187,7 @@ def certbot_for(ip_mode, *, state=None):
             return path
     if sys.version_info < (3,10):
         raise Fault("IP_CERTBOT_PYTHON")
-    install_packages(["python3-venv", "ca-certificates", "openssl"])
+    install_packages(["python3-venv","ca-certificates","openssl","curl"])
     run([sys.executable,"-m","venv",state/"certbot"],"CERTBOT",120)
     run([private.parent/"python","-m","pip","--isolated","install","--index-url","https://pypi.org/simple",
          "--disable-pip-version-check","--only-binary=:all:","certbot==5.8.0"],"CERTBOT",360)
@@ -283,11 +286,20 @@ def stage_binary(dest):
 
 
 def prepare_components(d, record, marker):
+    timings = record.setdefault("timingsMs",{})
+
     def certificate():
         if not record.get("cert"):
+            started = time.monotonic()
             cert, key = issue(d)
+            timings["certificate"] = round((time.monotonic()-started)*1000)
             record.update(cert=cert,key=key)
             atomic(marker,json.dumps(record))
+
+    def release(directory):
+        started = time.monotonic()
+        tree = stage_binary(directory)
+        return tree, round((time.monotonic()-started)*1000)
 
     if PANEL_DIR.exists():
         certificate()
@@ -297,9 +309,11 @@ def prepare_components(d, record, marker):
     # Only private staging overlaps ACME. Publish the verified binary after the certificate checkpoint.
     with tempfile.TemporaryDirectory(prefix=".codex-xui-",dir=PANEL_DIR.parent) as tmp:
         with ThreadPoolExecutor(max_workers=1) as pool:
-            staged=pool.submit(stage_binary, Path(tmp))
+            staged=pool.submit(release,Path(tmp))
             certificate()
-            staged.result().rename(PANEL_DIR)
+            tree, timings["package"] = staged.result()
+            tree.rename(PANEL_DIR)
+            atomic(marker,json.dumps(record))
 
 
 def local_health(d, info):
@@ -344,7 +358,9 @@ def operate(d):
                 return container
         if own and record.get("done"):
             info=status()
-            return dict(info,kind="created",resumed=True,localHttps=bool(info["running"] and info["port"] and info["path"] and local_health(d,info)))
+            return dict(info,kind="created",resumed=True,timingsMs=record.get("timingsMs",{}),
+                        mcpPrepared=record.get("mcpPrepared",False) and settings().get("mcpEnable")=="true",
+                        localHttps=bool(info["running"] and info["port"] and info["path"] and local_health(d,info)))
         release = Path("/etc/os-release").read_text()
         if not re.search(r'^ID=["\']?(debian|ubuntu)["\']?$',release,re.M) or platform.machine() not in ARCHIVES:
             raise Fault("PLATFORM")
@@ -358,12 +374,14 @@ def operate(d):
             record = {"id": d["id"],"base":secrets.token_hex(12),"done":False}
             atomic(marker,json.dumps(record))
         prepare_components(d,record,marker)
+        timings = record.setdefault("timingsMs",{})
         cli = PANEL_DIR/"x-ui"
         if not UNIT.exists():
             atomic(UNIT,(PANEL_DIR/"x-ui.service.debian").read_text(),0o644)
         if not MENU.exists():
             atomic(MENU,(PANEL_DIR/"x-ui.sh").read_text(),0o755)
         if not record.get("configured"):
+            started = time.monotonic()
             if unit_active("x-ui"):
                 raise Fault("CONFIG_CONFLICT")
             DB.parent.mkdir(exist_ok=True,mode=0o700)
@@ -374,13 +392,18 @@ def operate(d):
             run([cli,"setting","-webCert",record["cert"],"-webCertKey",record["key"]],"CONFIG")
             if d.get("dualSubscriptions"):
                 record["subscriptionPort"]=configure_subscriptions(d["panelPort"],record["cert"],record["key"])
+            if d.get("autoMcp") is True:
+                write_settings({"mcpEnable":"true"})
+                record["mcpPrepared"] = True
             info = status()
             if (b"Username and password updated successfully" not in answer or info["version"]!=VERSION or
                     info["port"]!=d["panelPort"] or info["path"]!="/"+record["base"]+"/" or
                     info["cert"]!=record["cert"] or info["key"]!=record["key"] or settings().get("webListen")!=listen):
                 raise Fault("CONFIG")
             record["configured"]=True
+            timings["configuration"] = round((time.monotonic()-started)*1000)
             atomic(marker,json.dumps(record))
+        started = time.monotonic()
         run(["systemctl","daemon-reload"],"SERVICE")
         run(["systemctl","enable","--now","x-ui.service"],"SERVICE")
         info = status()
@@ -389,9 +412,10 @@ def operate(d):
         allow_port(d["panelPort"],d["ufw"])
         if record.get("subscriptionPort"):
             allow_port(record["subscriptionPort"],d["ufw"])
+        timings["startupAndLocalHttps"] = round((time.monotonic()-started)*1000)
         record["done"]=True
         atomic(marker,json.dumps(record))
-        return dict(info,kind="created",localHttps=True)
+        return dict(info,kind="created",localHttps=True,timingsMs=timings,mcpPrepared=record.get("mcpPrepared",False))
 
 
 if __name__=="__main__":

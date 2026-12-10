@@ -10,7 +10,9 @@ import queue
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit, urlunsplit
-from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, HTTPSHandler, Request
+from urllib.request import build_opener, getproxies, HTTPCookieProcessor, HTTPRedirectHandler, HTTPSHandler, proxy_bypass, Request
+
+from https_pool import HTTPSPool
 
 
 class ConnectError(Exception):
@@ -25,6 +27,10 @@ class EndpointHidden(ConnectError):
     pass
 
 
+class TemporaryConnectError(ConnectError):
+    pass
+
+
 def transport_failure(action,exc):
     cause=exc.reason if isinstance(exc,URLError) else exc
     if isinstance(cause,ssl.SSLCertVerificationError):
@@ -32,9 +38,11 @@ def transport_failure(action,exc):
     if isinstance(cause,socket.gaierror):
         return ConnectError(f"{action}失败，DNS 解析错误 {cause.errno}。")
     if isinstance(cause,TimeoutError):
-        return ConnectError(action+"超时。")
+        return TemporaryConnectError(action+"超时。")
     if isinstance(cause,ConnectionRefusedError):
-        return ConnectError(action+"失败，目标端口拒绝连接。")
+        return TemporaryConnectError(action+"失败，目标端口拒绝连接。")
+    if isinstance(cause,(ConnectionError,http.client.RemoteDisconnected)):
+        return TemporaryConnectError(action+"失败，连接已中断。")
     if isinstance(cause,ssl.SSLError):
         return ConnectError(action+"失败，TLS 握手未完成。")
     return ConnectError(action+"失败，请检查 HTTPS 服务及网络连接。")
@@ -73,8 +81,18 @@ class WebPanel:
     def __init__(self,base):
         self.base=panel_base(base)
         self.csrf=""
-        self.opener=build_opener(NoRedirect(),HTTPSHandler(context=ssl.create_default_context()),
-                                 HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        origin=urlsplit(self.base)
+        context=ssl.create_default_context()
+        cookies=http.cookiejar.CookieJar()
+        self.transport=None
+        if getproxies().get("https") and not proxy_bypass(origin.netloc):
+            self.opener=build_opener(NoRedirect(),HTTPSHandler(context=context),HTTPCookieProcessor(cookies))
+        else:
+            self.transport=HTTPSPool(origin.hostname,origin.port or 443,context,16,cookies)
+
+    def close(self):
+        if self.transport:
+            self.transport.close()
 
     def api(self, route, label, data=None):
         headers={"Accept":"application/json","Content-Type":"application/json","X-Requested-With":"XMLHttpRequest"}
@@ -83,13 +101,20 @@ class WebPanel:
         body=None if data is None else json.dumps(data).encode()
         req=Request(self.base+route,data=body,headers=headers)
         try:
-            with self.opener.open(req,timeout=16) as resp:
-                raw=resp.read(4_194_305)
+            if self.transport:
+                read_only=(req.get_method()=="GET" and route!="logout") or route=="panel/api/setting/all"
+                status,_,raw=self.transport.read(req,4_194_304,retry_read=read_only)
+                if status>=300:
+                    raise HTTPError(req.full_url,status,"",None,None)
+            else:
+                with self.opener.open(req,timeout=16) as resp:
+                    raw=resp.read(4_194_305)
             if len(raw)>4_194_304:
                 raise ValueError()
             value=json.loads(raw)
         except HTTPError as exc:
-            raise ConnectError(f"{label}失败（HTTP {exc.code}）。请核对面板地址与登录权限。") from None
+            error = TemporaryConnectError if exc.code in (502,503,504) else ConnectError
+            raise error(f"{label}失败（HTTP {exc.code}）。请核对面板地址与登录权限。") from None
         except (OSError,URLError,http.client.HTTPException) as exc:
             raise transport_failure(label,exc) from None
         except (ValueError,TypeError):
@@ -152,6 +177,19 @@ class WebPanel:
         self.api(f"panel/api/setting/apiTokens/delete/{tid}","恢复上次未保存的专用 Token",{"expectedScope":"admin"})
 
 
+def tool_value(raw):
+    value=raw.get("structuredContent") or next((v.get("text") for v in raw.get("content",[]) if v.get("type")=="text"),None)
+    for _ in range(6):
+        if isinstance(value,str):
+            try: value=json.loads(value)
+            except ValueError: break
+        elif isinstance(value,dict) and value.get("success") is True and "obj" in value:
+            value=value["obj"]
+        else:
+            break
+    return value
+
+
 class NativeMcp:
     def __init__(self,base,token):
         self.url=urlsplit(panel_base(base)+"panel/api/mcp")
@@ -160,6 +198,7 @@ class NativeMcp:
         self.session=None
         self.trust=ssl.create_default_context()
         self.idle=None
+        self.timeout=120
 
     def keep_alive(self):
         self.idle=queue.LifoQueue(maxsize=8)
@@ -178,7 +217,7 @@ class NativeMcp:
                 if time.monotonic()-stamp<5 and conn.sock is not None:
                     return conn
                 conn.close()
-        return http.client.HTTPSConnection(self.url.hostname,self.url.port or 443,context=self.trust,timeout=120)
+        return http.client.HTTPSConnection(self.url.hostname,self.url.port or 443,context=self.trust,timeout=self.timeout)
 
     def exchange(self,message):
         conn=self.connection()
@@ -196,7 +235,8 @@ class NativeMcp:
             if response.status==404:
                 raise EndpointHidden("MCP 入口未开放（HTTP 404）。")
             if not 200<=response.status<300:
-                raise ConnectError(f"MCP 请求失败（HTTP {response.status}）。请检查 MCP 开关和 Token 状态。")
+                error=TemporaryConnectError if response.status in (502,503,504) else ConnectError
+                raise error(f"MCP 请求失败（HTTP {response.status}）。请检查 MCP 开关和 Token 状态。")
             if "id" not in message:
                 if self.idle is not None:
                     reuse=len(response.read(65537))<=65536 and not response.will_close
@@ -236,7 +276,7 @@ class NativeMcp:
         self.exchange({"jsonrpc":"2.0","method":"notifications/initialized"})
         return result["serverInfo"]
 
-    def verify(self):
+    def verify(self, *, required_tools=()):
         server=self.initialize()
         names=set()
         cursor=None
@@ -248,15 +288,10 @@ class NativeMcp:
                 break
         if "get_server_status" not in names:
             raise ConnectError("MCP 工具清单缺少 get_server_status。")
+        if not set(required_tools)<=names:
+            raise ConnectError("该 MCP 连接没有开通中转所需的管理接口。")
         raw=self.request("tools/call",{"name":"get_server_status","arguments":{}},40)
-        value=raw.get("structuredContent") or next((v.get("text") for v in raw.get("content",[]) if v.get("type")=="text"),None)
-        for _ in range(6):
-            if isinstance(value,str):
-                try:value=json.loads(value)
-                except ValueError:break
-            elif isinstance(value,dict) and value.get("success") is True and "obj" in value:
-                value=value["obj"]
-            else:break
+        value=tool_value(raw)
         if not isinstance(value,dict) or not isinstance(value.get("xray"),dict):
             raise ConnectError("已连通 MCP，但 Xray 状态回读未通过。")
         def version(val):

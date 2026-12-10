@@ -1,0 +1,369 @@
+<article id="__PANEL_CARD__" aria-labelledby="__PANEL_CARD__-title" data-card="panel-inventory">
+  <style>
+    #__PANEL_CARD__{font:15px/1.55 system-ui,sans-serif;max-width:900px;color:#153b32;background:#f8fcf9;border:1px solid #c8ddd1;border-radius:17px;overflow:hidden;color-scheme:light}
+    #__PANEL_CARD__ header{padding:17px 20px;background:#ecf5ef;border-bottom:1px solid #c8ddd1}
+    #__PANEL_CARD__ .header-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+    #__PANEL_CARD__ h2,#__PANEL_CARD__ h3{margin:0;line-height:1.3;overflow-wrap:anywhere}
+    #__PANEL_CARD__ h2{font-size:22px} #__PANEL_CARD__ h3{font-size:17px}
+    #__PANEL_CARD__ section{padding:17px 20px} #__PANEL_CARD__ p{margin:8px 0 0;color:#45685f}
+    #__PANEL_CARD__ .tabs,#__PANEL_CARD__ .actions,#__PANEL_CARD__ .status{display:flex;gap:8px;flex-wrap:wrap}
+    #__PANEL_CARD__ .tabs,#__PANEL_CARD__ .status{margin-top:10px}
+    #__PANEL_CARD__ details{margin-top:10px}
+    #__PANEL_CARD__ summary{cursor:pointer;color:#45685f;width:fit-content}
+    #__PANEL_CARD__ .status span{background:#d9ede2;padding:2px 8px;border-radius:7px}
+    #__PANEL_CARD__ button,#__PANEL_CARD__ a{box-sizing:border-box;display:inline-flex;align-items:center;min-height:38px;max-width:100%;overflow-wrap:anywhere;color:#165b48;background:#f4faf6;border:1px solid #a9ccbb;border-radius:8px;padding:5px 11px;font:inherit;text-decoration:none;cursor:pointer}
+    #__PANEL_CARD__ button[aria-current],#__PANEL_CARD__ .primary{background:#105e49;border-color:#105e49;color:white}
+    #__PANEL_CARD__ .tabs.panel-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+    #__PANEL_CARD__ .panel-tab{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;align-items:start;gap:12px;width:100%;min-width:0;padding:14px 16px;line-height:1.4;text-align:left;color:#153b32;background:#fff;border-color:#c8ddd1;border-radius:13px}
+    #__PANEL_CARD__ .panel-tab:not([aria-current]):hover{background:#f7fcf9;border-color:#84b49f}
+    #__PANEL_CARD__ .panel-tab[aria-current]{color:#153b32;background:#e5f3eb;border-color:#78ac94}
+    #__PANEL_CARD__ .panel-heading{min-width:0;display:grid;gap:4px}
+    #__PANEL_CARD__ .panel-label{font-size:17px;font-weight:680;line-height:1.3}
+    #__PANEL_CARD__ .panel-type{color:#45685f;font-size:13px}
+    #__PANEL_CARD__ .panel-state{justify-self:end;display:inline-flex;gap:5px;align-items:center;padding:3px 8px;border-radius:20px;background:#dbefe3;color:#245947;font-size:12px;white-space:nowrap}
+    #__PANEL_CARD__ .panel-state::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+    #__PANEL_CARD__ .panel-state[data-online="false"]{background:#f6e8dc;color:#704927}
+    #__PANEL_CARD__ .panel-state[data-online="null"]{background:#e5ede8;color:#45685f}
+    #__PANEL_CARD__ .panel-location{grid-column:1/-1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;color:#365b4e;font-size:13px;overflow-wrap:anywhere}
+    #__PANEL_CARD__ .panel-tab .panel-location{padding-top:9px;border-top:1px solid #e1eee6}
+    #__PANEL_CARD__ .panel-location code{min-width:0;font:inherit;font-family:ui-monospace,Consolas,monospace}
+    #__PANEL_CARD__ .panel-country{display:inline-flex;gap:7px;align-items:center;font-weight:550}
+    #__PANEL_CARD__ .panel-flag{display:block;width:24px;height:17px;object-fit:contain;flex:none}
+    #__PANEL_CARD__ section:not(:has(> :not([hidden]):not(:empty))){display:none}
+    #__PANEL_CARD__ .offline-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+    #__PANEL_CARD__ .offline-entry{min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;background:#fff;border:1px solid #c8ddd1;border-radius:11px}
+    #__PANEL_CARD__ .offline-entry>div{align-self:start;min-width:0}
+    #__PANEL_CARD__ .offline-entry:has(input:checked){background:#e8f5ed;border-color:#91bda8}
+    #__PANEL_CARD__ .offline-entry input,#__PANEL_CARD__ .selection input{width:17px;height:17px;margin:0;accent-color:#105e49;cursor:pointer}
+    #__PANEL_CARD__ .offline-entry .panel-name{display:block;min-height:24px;padding:0 1px;text-align:left;font-weight:650;background:transparent;border-color:transparent;line-height:1.3}
+    #__PANEL_CARD__ .offline-meta{min-width:0;display:grid;gap:4px;color:#45685f;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+    #__PANEL_CARD__ .selection{align-items:center;margin:7px 0 9px;gap:8px 12px}
+    #__PANEL_CARD__ .selection label{display:inline-flex;align-items:center;gap:5px;min-height:34px;cursor:pointer}
+    #__PANEL_CARD__ .selection span{font-size:13px;color:#45685f}
+    #__PANEL_CARD__ .selection button{margin-inline-start:auto}
+    #__PANEL_CARD__ button.remove{flex:none;color:#8e3040;background:#fff5f5;border-color:#dfbfc4}
+    #__PANEL_CARD__ .offline-entry button.remove,#__PANEL_CARD__ .selection button.remove{min-height:32px;padding:3px 8px;font-size:13px}
+    #__PANEL_CARD__ button:disabled{cursor:default;opacity:.58}
+    #__PANEL_CARD__ button:focus-visible,#__PANEL_CARD__ a:focus-visible,#__PANEL_CARD__ textarea:focus-visible,#__PANEL_CARD__ input:focus-visible{outline:2px solid #13765a;outline-offset:2px}
+    #__PANEL_CARD__ .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:13px 0}
+    #__PANEL_CARD__ .field{min-width:0;border:1px solid #c8ddd1;border-radius:11px;padding:11px 13px;background:#fff}
+    #__PANEL_CARD__ .address{margin-top:13px;background:#e5f3eb}
+    #__PANEL_CARD__ .field strong,#__PANEL_CARD__ .field code{display:block;overflow-wrap:anywhere}
+    #__PANEL_CARD__ .field code{white-space:pre-wrap;font:14px/1.5 ui-monospace,Consolas,monospace;margin:5px 0 8px}
+    #__PANEL_CARD__ textarea{box-sizing:border-box;width:100%;min-height:52px;margin-top:8px}
+    #__PANEL_CARD__ [hidden]{display:none!important}
+    @media(max-width:520px){
+      #__PANEL_CARD__ .fields{grid-template-columns:1fr} #__PANEL_CARD__ header,#__PANEL_CARD__ section{padding:13px}
+    }
+    @media(max-width:430px){
+      #__PANEL_CARD__ .offline-list,#__PANEL_CARD__ .tabs.panel-tabs{grid-template-columns:minmax(0,1fr)}
+    }
+  </style>
+  <header>
+    <div class="header-line">
+      <h2 id="__PANEL_CARD__-title" data-part="title"></h2>
+      <div class="actions" data-part="list-actions"></div>
+    </div>
+    <div class="tabs" role="group" aria-label="服务器" data-part="tabs"></div>
+    <div class="tabs panel-tabs" role="group" aria-label="状态待刷新的面板" data-part="pending-tabs" hidden></div>
+  </header>
+  <section aria-live="polite">
+    <h3 data-part="name" hidden></h3>
+    <div class="status" data-part="status" hidden></div>
+    <div class="field address" data-part="address" hidden></div>
+    <div class="fields" data-part="fields" hidden></div>
+    <div class="actions" data-part="actions"></div>
+    <p data-part="message"></p>
+    <div data-part="removal-report" hidden>
+      <p data-part="removal-summary" role="status"></p>
+      <ul data-part="removal-failures" hidden></ul>
+    </div>
+    <details data-part="offline" hidden>
+      <summary data-part="offline-label"></summary>
+      <div class="actions selection">
+        <label><input type="checkbox" data-part="select-all">全选</label>
+        <span data-part="selected-count" role="status"></span>
+        <button type="button" class="remove" data-part="batch-remove" disabled>删除所选</button>
+      </div>
+      <ul class="offline-list" data-part="offline-rows" aria-label="暂不可达的面板"></ul>
+    </details>
+    <label data-part="manual" hidden>复制这条指令后发送<textarea readonly rows="2"></textarea></label>
+    <p data-part="feedback" role="status"></p>
+  </section>
+  <script type="application/json" data-part="data">__PANEL_DATA__</script>
+  <script>
+    (() => {
+      const root = document.getElementById("__PANEL_CARD__");
+      const part = name => root.querySelector('[data-part="' + name + '"]');
+      const model = JSON.parse(part("data").textContent);
+      const selected = model.selected;
+      const relay = model.mode === "relay";
+      const regions = typeof Intl.DisplayNames === "function"
+        ? new Intl.DisplayNames(["zh-CN"], {type:"region", style:"short", fallback:"none"}) : null;
+      const feedback = part("feedback");
+      const manual = part("manual");
+      part("title").textContent = relay ? "选择中转服务器" : "面板管理";
+      function element(tag, text) {
+        const item = document.createElement(tag);
+        item.textContent = text;
+        return item;
+      }
+      function button(label, action) {
+        const item = element("button", label);
+        item.type = "button";
+        item.addEventListener("click", action);
+        return item;
+      }
+      async function send(prompt, title) {
+        try {
+          if (typeof window.openai?.sendFollowUpMessage === "function") {
+            await window.openai.sendFollowUpMessage({prompt, title});
+            return true;
+          }
+        } catch {}
+        manual.hidden = false;
+        const field = manual.querySelector("textarea");
+        field.value = prompt;
+        field.focus();
+        field.select();
+        return false;
+      }
+      function field(container, label, value, secret) {
+        const code = element("code", secret ? "••••••••••••" : value);
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        if (secret) {
+          const reveal = button("显示", event => {
+            const pressed = event.currentTarget.getAttribute("aria-pressed") !== "true";
+            event.currentTarget.setAttribute("aria-pressed", String(pressed));
+            event.currentTarget.textContent = pressed ? "隐藏" : "显示";
+            code.textContent = pressed ? value : "••••••••••••";
+          });
+          reveal.setAttribute("aria-label", "显示或隐藏" + label);
+          reveal.setAttribute("aria-pressed", "false");
+          actions.append(reveal);
+        }
+        const copy = button("复制", async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            feedback.textContent = "已复制" + label;
+          } catch {
+            const text = document.createElement("textarea");
+            text.value = value;
+            text.readOnly = true;
+            text.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+            root.append(text);
+            try {
+              text.select();
+              feedback.textContent = document.execCommand("copy") ? "已复制" + label : "可选中文本复制。";
+            } catch {
+              feedback.textContent = "可选中文本复制。";
+            } finally {
+              text.remove();
+              copy.focus();
+            }
+          }
+        });
+        copy.setAttribute("aria-label", "复制" + label);
+        actions.append(copy);
+        container.append(element("strong", label), code, actions);
+      }
+      function tabFor(row, label = row.label === row.kind ? row.kind : row.label + " · " + row.kind) {
+        const tab = button(label, () => {
+          if (row.id !== selected?.id) {
+            return send((relay ? "选择中转服务器" : "查看面板") + " · " + row.id, label);
+          }
+        });
+        if (row.id === model.activeId) tab.setAttribute("aria-current", "true");
+        return tab;
+      }
+      function panelLocation(row) {
+        const location = element("span", "");
+        location.className = "panel-location";
+        if (row.ip) {
+          const code = row.countryCode;
+          const place = element("span", code ? regions?.of(code) || code : "地区待识别");
+          place.className = "panel-country";
+          place.title = "记录 IP 的归属地";
+          const png = model.flags?.[code];
+          if (png) {
+            const flag = document.createElement("img");
+            flag.className = "panel-flag";
+            flag.alt = "";
+            flag.src = "data:image/png;base64," + png;
+            place.prepend(flag);
+          }
+          location.append(place);
+        }
+        if (!row.ip || row.ip !== row.label) {
+          const ip = element(row.ip ? "code" : "span", row.ip || "IP 未记录");
+          ip.title = row.ip ? "记录 IP" : "";
+          location.append(ip);
+        }
+        return location;
+      }
+      function panelTag(row) {
+        const tab = tabFor(row);
+        tab.textContent = "";
+        tab.className = "panel-tab";
+        const heading = element("span", "");
+        heading.className = "panel-heading";
+        const name = element("span", row.label);
+        name.className = "panel-label";
+        const status = element("span", row.online === true ? "可达" : row.online === false ? "不可达" : "待刷新");
+        status.className = "panel-state";
+        status.dataset.online = String(row.online);
+        const type = element("span", [row.kind !== row.label && row.kind, row.version].filter(Boolean).join(" · "));
+        type.className = "panel-type";
+        heading.append(name);
+        if (type.textContent) heading.append(type);
+        tab.append(heading, status, panelLocation(row));
+        return tab;
+      }
+      function removeFor(row) {
+        const remove = button("删除", async () => {
+          remove.disabled = true;
+          const sent = await send("删除不可达面板 · " + row.id, "从列表删除 " + row.label);
+          if (sent) feedback.textContent = "已提交删除，结果将显示在新列表。";
+          else remove.disabled = false;
+        });
+        remove.className = "remove";
+        remove.setAttribute("aria-label", "从列表删除" + row.label);
+        return remove;
+      }
+      part("tabs").classList.toggle("panel-tabs", !relay);
+      part("tabs").append(...model.panels.map(row => relay ? tabFor(row) : panelTag(row)));
+      const pendingRows = model.pending || [];
+      if (pendingRows.length) {
+        part("pending-tabs").hidden = false;
+        part("pending-tabs").append(...pendingRows.map(panelTag));
+      }
+      if (model.offline.length) {
+        part("offline").hidden = false;
+        part("offline").open = Boolean(model.removal) || (model.mode === "list" && !model.panels.length);
+        const label = model.removal || selected ? "上次探测不可达" : "暂不可达的已登记面板";
+        part("offline-label").textContent = label + "（" + model.offline.length + "）";
+        const selectAll = part("select-all");
+        const batch = part("batch-remove");
+        const checks = [];
+        let pending = false;
+        function selectionChanged() {
+          const count = checks.filter(input => input.checked).length;
+          selectAll.checked = count === checks.length;
+          selectAll.indeterminate = count > 0 && count < checks.length;
+          part("selected-count").textContent = "已选 " + count + " 台";
+          batch.disabled = pending || count === 0;
+        }
+        for (const row of model.offline) {
+          const entry = document.createElement("li");
+          entry.className = "offline-entry";
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.value = row.id;
+          input.setAttribute("aria-label", "勾选 " + row.label + " · " + row.kind);
+          input.addEventListener("change", selectionChanged);
+          checks.push(input);
+          const label = document.createElement("div");
+          const tab = tabFor(row,row.label);
+          tab.className = "panel-name";
+          const meta = document.createElement("div");
+          meta.className = "offline-meta";
+          meta.append(element("span",[row.kind,row.version].filter(Boolean).join(" ")));
+          meta.append(panelLocation(row));
+          label.append(tab,meta);
+          entry.append(input,label,removeFor(row));
+          part("offline-rows").append(entry);
+        }
+        selectAll.addEventListener("change", () => {
+          for (const input of checks) input.checked = selectAll.checked;
+          selectionChanged();
+        });
+        batch.addEventListener("click", async () => {
+          const ids = checks.filter(input => input.checked).map(input => input.value);
+          if (pending || !ids.length) return;
+          pending = true;
+          selectAll.disabled = true;
+          for (const input of checks) input.disabled = true;
+          selectionChanged();
+          const sent = await send("批量删除不可达面板 · " + ids.join(","), "删除所选 " + ids.length + " 台面板");
+          if (sent) {
+            feedback.textContent = "已提交 " + ids.length + " 台，结果将显示在新列表。";
+          } else {
+            pending = false;
+            selectAll.disabled = false;
+            for (const input of checks) input.disabled = false;
+            selectionChanged();
+          }
+        });
+        selectionChanged();
+      }
+      if (model.removal) {
+        const {deleted,alreadyRemoved,failures} = model.removal;
+        const messages = [deleted && "已删除 " + deleted + " 台", alreadyRemoved && alreadyRemoved + " 台此前已删除",
+          failures.length && failures.length + " 台未删除"];
+        part("removal-report").hidden = false;
+        part("removal-summary").textContent = messages.filter(Boolean).join(" · ");
+        const items = part("removal-failures");
+        items.hidden = !failures.length;
+        for (const item of failures) items.append(element("li",item.label + " · " + item.reason));
+      }
+      const message = part("message");
+      if (!selected) {
+        if (relay) message.textContent = model.panels.length
+          ? "选择服务器后，再选择入口或用户并填写住宅代理。"
+          : "暂无可用的中转服务器。";
+        else if (!model.panels.length) message.textContent = "当前没有可达的已登记面板。";
+        if (model.removal) {
+          if (model.panels.length || model.offline.length) message.textContent = "剩余面板沿用上次探测状态。";
+          else if (pendingRows.length) message.textContent = "剩余面板的连通状态待刷新。";
+          else message.textContent = "面板列表为空。";
+        }
+        if (relay && model.unavailable) message.textContent += " 暂不可用 " + model.unavailable + " 台。";
+        if (!relay) part("list-actions").append(button("刷新状态", () => send("列出现有的面板", "刷新面板")));
+        return;
+      }
+      const row = model.panels.find(item => item.id === selected.id);
+      part("name").textContent = row.label + " · " + row.kind;
+      part("name").hidden = false;
+      const state = part("status");
+      let connectionState = "状态待刷新";
+      if (model.selectedRefreshed) connectionState = row.state || "本次未连通";
+      else if (row.online !== null) connectionState = row.online ? "上次探测可达" : "上次探测未连通";
+      for (const label of [connectionState, row.version, row.alias && "MCP · " + row.alias].filter(Boolean)) {
+        state.append(element("span", label));
+      }
+      state.hidden = false;
+      const address = part("address");
+      field(address, "HTTPS 面板地址", selected.url, false);
+      address.hidden = false;
+      const fields = part("fields");
+      for (const item of selected.fields) {
+        const container = document.createElement("div");
+        container.className = "field";
+        field(container, item.label, item.value, item.secret);
+        fields.append(container);
+      }
+      fields.hidden = !selected.fields.length;
+      const open = element("a", "打开 HTTPS 面板 ↗");
+      const url = new URL(selected.url);
+      if (url.protocol === "https:" && !url.username && !url.password) {
+        open.href = url.href;
+        open.target = "_blank";
+        open.rel = "noopener noreferrer";
+        open.className = "primary";
+        open.addEventListener("click", event => {
+          if (typeof window.openai?.sendFollowUpMessage === "function") {
+            event.preventDefault();
+            send("打开面板 · " + row.id, "打开 HTTPS 面板");
+          }
+        });
+        part("actions").append(open);
+      }
+      if (selected.deploy) part("actions").append(button("选择 Hiddify 节点", () =>
+        send("创建 Hiddify 节点 · " + selected.deploy, "选择 Hiddify 节点")));
+      part("actions").append(button("刷新状态", () => send("刷新面板状态 · " + row.id, "刷新面板状态")));
+      if (row.online === false) part("actions").append(removeFor(row));
+      if (!selected.hasPassword) message.textContent = "本机没有保存该面板的管理员密码。";
+    })();
+  </script>
+</article>

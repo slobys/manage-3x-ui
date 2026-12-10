@@ -1,0 +1,121 @@
+<article id="__PANEL_CARD__" aria-labelledby="__PANEL_CARD__-title" data-card="hiddify-node">
+  <style>
+    #__PANEL_CARD__{max-width:860px;font:15px/1.5 system-ui,sans-serif;color:#153c34;border:1px solid #c7ddd1;border-radius:16px;background:#f8fcf9;overflow:hidden;color-scheme:light}
+    #__PANEL_CARD__ header{padding:16px 19px;background:#eaf4ed;border-bottom:1px solid #c7ddd1}
+    #__PANEL_CARD__ h2{margin:0;font-size:21px} #__PANEL_CARD__ p{margin:5px 0 0;overflow-wrap:anywhere}
+    #__PANEL_CARD__ form{padding:15px 19px;display:grid;gap:14px}
+    #__PANEL_CARD__ fieldset{margin:0;padding:0;border:0;min-width:0}
+    #__PANEL_CARD__ legend{padding:0 0 7px;font-weight:650}
+    #__PANEL_CARD__ .pair,#__PANEL_CARD__ .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    #__PANEL_CARD__ label{display:grid;gap:4px;min-width:0}
+    #__PANEL_CARD__ p,#__PANEL_CARD__ small{color:#44685e} #__PANEL_CARD__ .combination{color:#15624d;font-weight:600}
+    #__PANEL_CARD__ .option{box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:9px;border:1px solid #b9d3c6;padding:11px;border-radius:10px;background:white;cursor:pointer}
+    #__PANEL_CARD__ .option:has(:checked){border-color:#16735a;background:#e7f4ec;box-shadow:inset 0 0 0 1px #16735a}
+    #__PANEL_CARD__ .option:has(:disabled){background:#edf2ee;color:#48645d;cursor:default}
+    #__PANEL_CARD__ .option span{display:grid;gap:3px;overflow-wrap:anywhere}
+    #__PANEL_CARD__ summary{cursor:pointer;width:fit-content;color:#146450;font-weight:650;padding:7px 0}
+    #__PANEL_CARD__ input:not([type=checkbox],[type=radio]),#__PANEL_CARD__ select,#__PANEL_CARD__ textarea{box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid #abcaba;background:white;color:inherit;border-radius:7px;font:inherit}
+    #__PANEL_CARD__ input[type=radio],#__PANEL_CARD__ input[type=checkbox]{accent-color:#105e49}
+    #__PANEL_CARD__ button{justify-self:start;min-height:42px;padding:8px 16px;border:0;border-radius:8px;background:#105e49;color:white;font:inherit;font-weight:650;cursor:pointer}
+    #__PANEL_CARD__ :is(button,input,select,summary,textarea):focus-visible{outline:2px solid #187e62;outline-offset:2px}
+    #__PANEL_CARD__ button:disabled{opacity:.62} #__PANEL_CARD__ [hidden]{display:none}
+    #__PANEL_CARD__ .check{display:flex;align-items:baseline;gap:6px} #__PANEL_CARD__ [role=status]{color:#704c2a}
+    @media(max-width:550px){#__PANEL_CARD__ .choices{grid-template-columns:1fr} #__PANEL_CARD__ header,#__PANEL_CARD__ form{padding:13px}}
+  </style>
+  <header><h2 id="__PANEL_CARD__-title">创建 Hiddify 节点</h2><p data-server></p></header>
+  <form autocomplete="off">
+    <fieldset data-options>
+      <legend>你打算怎么用？</legend>
+      <div class="choices" data-primary></div>
+      <details><summary>更多方案</summary><div class="choices" data-extra></div></details>
+    </fieldset>
+    <label data-domain hidden>连接入口<select name="domain"></select></label>
+    <label>新用户名称<input name="account" required maxlength="80"></label>
+    <div class="pair">
+      <label>流量上限（GB）<input name="quota" type="number" required min="1" max="1000000" value="100"></label>
+      <label>有效期（天）<input name="days" type="number" required min="1" max="10000" value="30"></label>
+    </div>
+    <label data-password>管理员密码<input type="password" name="password" maxlength="100" autocomplete="off"></label>
+    <label class="check" data-enable hidden><input name="enable" type="checkbox"><span></span></label>
+    <small>订阅会同时列出该入口已启用的其他组合。单节点链接按你选的方案交付。</small>
+    <button type="submit">创建用户并验证节点</button>
+    <p role="status"></p>
+    <label data-manual hidden>复制加密回执并发回原聊天<textarea readonly rows="3"></textarea></label>
+  </form>
+  <script type="application/json" data-model>__PANEL_DATA__</script>
+  <script>
+    (() => {
+      const root = document.getElementById("__PANEL_CARD__"), q = s => root.querySelector(s);
+      const data = JSON.parse(q("[data-model]").textContent);
+      const form = q("form"), f = form.elements, button = q("button"), status = q("[role=status]"), manual = q("[data-manual]");
+      const heading = "创建节点 · Hiddify";
+      __SEAL_CARD__
+      q("[data-server]").textContent = data.server;
+      q("[data-password]").firstChild.textContent = data.requirePassword ? "当前管理员密码" : "管理员密码（变更时填写）";
+      f.password.required = data.requirePassword;
+      f.account.value = data.account;
+      const preferred = data.choices.find(choice => choice.id === data.preferred);
+      const initial = preferred.blocked ? null : preferred;
+      if (!preferred.default) q("details").open = true;
+      const label = (text, tag, className) => {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        if (className) element.className = className;
+        return element;
+      };
+      function select(choice) {
+        f.enable.checked = false;
+        q("[data-enable]").hidden = choice.missing.length === 0;
+        q("[data-enable] span").textContent = "允许为整台面板启用" + choice.missing.join("、");
+        f.domain.replaceChildren(...choice.domains.map(host => new Option(host, host)));
+        q("[data-domain]").hidden = choice.domains.length === 0;
+        button.disabled = data.needsSetup;
+        if (!data.needsSetup) status.textContent = "";
+      }
+      for (const choice of data.choices) {
+        const card = document.createElement("label");
+        card.className = "option";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "profile";
+        radio.value = choice.id;
+        radio.disabled = Boolean(choice.blocked);
+        radio.checked = choice === initial;
+        radio.addEventListener("change", () => select(choice));
+        const text = document.createElement("span");
+        text.append(label(choice.title, "strong"), label(choice.combination, "small", "combination"),
+          label(choice.description, "small"), label(choice.blocked || choice.availability, "small"));
+        card.append(radio, text);
+        q(choice.default ? "[data-primary]" : "[data-extra]").append(card);
+      }
+      if (initial) select(initial);
+      button.disabled = !initial || data.needsSetup;
+      if (data.needsSetup) status.textContent = "请在 Hiddify 面板完成首次设置，再刷新这张选择卡。";
+      else if (preferred.blocked) status.textContent = preferred.blocked + "。";
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (button.disabled || !form.reportValidity() || !f.profile.value) return;
+        const choice = data.choices.find(item => item.id === f.profile.value);
+        if (!choice || choice.blocked) return;
+        button.disabled = true;
+        try {
+          const wire = await sealCard(data, {profile:choice.id, domain:f.domain.value, name:f.account.value.trim(),
+            quota:f.quota.valueAsNumber, days:f.days.valueAsNumber, enable:f.enable.checked, password:f.password.value}, heading);
+          if (typeof window.openai?.sendFollowUpMessage === "function") {
+            await window.openai.sendFollowUpMessage({prompt:wire, title:"创建 Hiddify 节点"});
+            f.password.value = "";
+            button.textContent = "已提交";
+            status.textContent = "正在核对节点和订阅。";
+            return;
+          }
+          manual.hidden = false;
+          q("textarea").value = wire;
+          q("textarea").select();
+        } catch {
+          status.textContent = "提交未完成，可重试。";
+        }
+        button.disabled = false;
+      });
+    })();
+  </script>
+</article>

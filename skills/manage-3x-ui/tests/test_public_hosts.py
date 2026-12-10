@@ -40,7 +40,7 @@ class PublicHosts(unittest.TestCase):
         with ZipFile(registry.bridge_path()) as archive:
             self.assertIsNone(archive.testzip())
             self.assertEqual(set(archive.namelist()), {"__main__.py", "card_file.py", "client_host.py",
-                "deploy_form.py", "mcp_panel.py", "mcp_registry.py"})
+                "deploy_form.py", "https_pool.py", "mcp_panel.py", "mcp_registry.py"})
         old = registry.bridge_path().read_bytes()
         registry.install_bridge()
         self.assertEqual(registry.bridge_path().read_bytes(), old)

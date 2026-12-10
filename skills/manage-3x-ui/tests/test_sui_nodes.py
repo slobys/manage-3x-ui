@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.parse import urlencode
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
@@ -207,9 +207,11 @@ class SuiNodeCards(unittest.TestCase):
         model,_=self.form("VLESS")
         self.assertEqual(model["sui"]["enableSubscriptionPort"],2096)
         wire=self.submit(model,"vless-ws-tls")+"\n订阅 · 启用 HTTPS"
-        with patch.object(subs.time,"sleep"), patch.object(subs,"verify",side_effect=lambda url,_:{"url":url,"verified":True}):
+        with patch.object(subs.time,"sleep") as wait, patch.object(subs,"verify",
+                side_effect=lambda url,_,**kw:{"url":url,"verified":True}):
             result=nodes.node_reply(self.work,"test-chat",wire)
             self.assertEqual(nodes.node_reply(self.work,"test-chat",wire),result)
+        wait.assert_not_called()
         self.assertEqual(self.session.restarts,1)
         self.assertEqual(self.session.settings["webPort"],"8443")
         self.assertRegex(self.session.settings["subPath"],r"^/sub-[\w-]{32}/$")
@@ -276,6 +278,55 @@ class SuiNodeCards(unittest.TestCase):
             result=nodes.node_reply(self.work,"test-chat",self.submit(model,"vless-vision-reality"))
         self.assertFalse(result["nodeVerification"]["verified"])
         self.assertEqual(self.session.objects["tls"][0]["server"]["server_name"],"www.cloudflare.com")
+
+    def test_recent_verified_target_is_tried_without_full_ranking(self):
+        folder=self.work/"3x-ui-deploy"/self.deploy
+        nodes.save_private(folder/"reality-recent.bin",{"domain":"dl.google.com","verifiedAt":nodes.time.time()})
+        model,_=self.form("reality")
+        with patch.object(nodes,"verify_node",return_value={"verified":True,"httpStatus":204}) as check:
+            result=nodes.node_reply(self.work,"test-chat",self.submit(model,"vless-vision-reality"))
+        check.assert_called_once()
+        self.ranking.assert_not_called()
+        self.assertEqual(result["realitySelection"],{"strategy":"recent","rankedAfterFailure":False,
+                                                    "verifiedDomain":"dl.google.com"})
+
+    def test_expired_reality_hint_preserves_full_ranking(self):
+        folder=self.work/"3x-ui-deploy"/self.deploy
+        nodes.save_private(folder/"reality-recent.bin",{"domain":"dl.google.com",
+                            "verifiedAt":nodes.time.time()-nodes.RECENT_REALITY_AGE-1})
+        model,_=self.form("reality")
+        result=nodes.node_reply(self.work,"test-chat",self.submit(model,"vless-vision-reality"))
+        self.ranking.assert_called_once()
+        self.assertEqual(result["realitySelection"]["strategy"],"ranked")
+
+    def test_failed_recent_target_journals_ranked_candidates_and_remembers_the_verified_fallback(self):
+        folder=self.work/"3x-ui-deploy"/self.deploy
+        nodes.save_private(folder/"reality-recent.bin",{"domain":"dl.google.com","verifiedAt":nodes.time.time()})
+        model,_=self.form("reality")
+        token=model["subject"].split()[-1]
+        path=self.work/"s-ui-nodes"/token/"card.bin"
+        tried=[]
+        self.ranking.return_value=["www.cloudflare.com","dl.google.com",nodes.REALITY_HOST]
+
+        def proof(_, inbound, credential, tls, *_args):
+            domain=tls["server_name"]
+            tried.append(domain)
+            if domain=="dl.google.com":
+                self.ranking.assert_not_called()
+                return {"verified":False,"attempted":True}
+            recorded=nodes.read_private(path)["plan"]
+            self.assertEqual(recorded["realityTargets"],["dl.google.com","www.cloudflare.com",nodes.REALITY_HOST])
+            self.assertTrue(recorded["realityRankedAfterFailure"])
+            return {"verified":True,"httpStatus":204}
+
+        with patch.object(nodes,"verify_node",side_effect=proof):
+            result=nodes.node_reply(self.work,"test-chat",self.submit(model,"vless-vision-reality"))
+        self.ranking.assert_called_once()
+        self.assertEqual(tried,["dl.google.com","www.cloudflare.com"])
+        self.assertEqual(result["realitySelection"],{"strategy":"recent","rankedAfterFailure":True,
+                                                    "verifiedDomain":"www.cloudflare.com"})
+        self.assertEqual(nodes.recent_reality(folder),"www.cloudflare.com")
+        self.assertEqual(len(self.session.objects["inbounds"]),1)
 
     def test_reality_reuses_compatible_settings_across_different_node_combinations(self):
         model,_=self.form("reality")
@@ -408,6 +459,45 @@ class SuiNodeCards(unittest.TestCase):
             result=nodes.verify_reply(self.work,"test-chat",token)
         self.assertEqual(result["nodeVerification"],proof)
         self.assertEqual(len(self.session.writes),writes)
+
+
+class SessionTransport(unittest.TestCase):
+    def test_reuses_connection_and_retries_a_stale_read_without_replaying_a_write(self):
+        model={"panel":"s-ui","public":True,"https":True,"url":"https://panel.example.test/fixture/",
+               "admin":"fixture","password":"fixture"}
+        session=nodes.SuiSession(model)
+        first,second=MagicMock(),MagicMock()
+        for connection in (first,second):
+            response=connection.getresponse.return_value.__enter__.return_value
+            response.status=200
+            response.will_close=False
+            response.read.return_value=b'{"success":true,"obj":{"ok":true}}'
+        with patch.object(nodes,"HTTPSConnection",side_effect=[first,second]) as opened, \
+                patch.object(session.cookies,"extract_cookies"):
+            session.request("login",values={"user":"fixture","pass":"fixture"})
+            self.addCleanup(session.close)
+            session.request("settings")
+            opened.assert_called_once()
+            first.request.side_effect=ConnectionResetError
+            self.assertEqual(session.request("settings"),{"ok":True})
+            self.assertEqual(opened.call_count,2)
+            second.request.side_effect=ConnectionResetError
+            with self.assertRaises(ConnectionResetError):
+                session.save("settings",{"subPath":"/changed/"})
+            self.assertEqual(opened.call_count,2)
+            self.assertEqual(second.request.call_count,2)
+            self.assertEqual(session.connections.qsize(),0)
+
+    def test_subscription_startup_waits_only_until_verified(self):
+        url="https://panel.example.test/sub/fixture"
+        pending={"url":url,"verified":False}
+        ready={"url":url,"verified":True}
+        with patch.object(subs,"verify",side_effect=[pending,ready]) as verify, \
+                patch.object(subs.time,"sleep") as wait:
+            self.assertIs(subs.verify_startup(url,bool),ready)
+        self.assertEqual(verify.call_count,2)
+        wait.assert_called_once()
+        self.assertLessEqual(wait.call_args.args[0],.2)
 
 
 class SubscriptionPayloads(unittest.TestCase):

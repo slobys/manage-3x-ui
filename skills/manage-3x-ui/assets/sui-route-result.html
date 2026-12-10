@@ -72,11 +72,12 @@
   <header>
     <h2 id="__PANEL_CARD__-title" data-part="title">S-UI · 分流结果</h2>
     <small data-part="state"></small>
+    <button type="button" data-part="recheck" hidden>复验分流</button>
   </header>
   <dl class="fields" aria-label="已应用规则">
     <div class="field"><dt data-part="condition-label">哪个用户使用</dt><dd data-part="condition"></dd></div>
     <div class="field"><dt>从哪里出去</dt><dd data-part="outbound"></dd></div>
-    <div class="field"><dt>哪些节点使用</dt><dd data-part="inbounds"></dd></div>
+    <div class="field"><dt data-part="target-label">哪些节点使用</dt><dd data-part="inbounds"></dd></div>
     <div class="field"><dt>分流方式</dt><dd data-part="rule-type"></dd></div>
   </dl>
   <section class="canvas" data-part="canvas" aria-labelledby="__PANEL_CARD__-flow">
@@ -125,22 +126,39 @@
       const root = document.getElementById("__PANEL_CARD__");
       const part = name => root.querySelector('[data-part="' + name + '"]');
       const model = JSON.parse(part("data").textContent);
+      const recheck=part("recheck");
+      if (/^[a-f0-9]{32}$/.test(model.verifyId || "") && typeof window.openai?.sendFollowUpMessage==="function") {
+        recheck.hidden=false;
+        recheck.onclick=async()=>{
+          recheck.disabled=true;
+          try {
+            await window.openai.sendFollowUpMessage({prompt:"复验 S-UI 分流 · "+model.verifyId,title:"复验分流"});
+          } catch {
+            recheck.textContent="重试复验";
+          } finally {
+            recheck.disabled=false;
+          }
+        };
+      }
       const panel = model.panel || "S-UI";
-      part("title").textContent = panel + " · 分流结果";
+      part("title").textContent = model.relay ? "住宅 IP 中转 · " + (model.name || panel) : panel + " · 分流结果";
       part("target-panel").textContent = part("control-panel").textContent = panel;
-      const withCountry = [model.target.country, model.outbound].filter(Boolean).join(" · ");
+      const withCountry = [model.egress || model.target.country, model.outbound].filter(Boolean).join(" · ");
       part("state").textContent = model.configVerified ? "已应用" : "规则状态待核对";
       for (const name of ["condition", "inbounds", "order"]) part(name).textContent = model[name];
       if (model.byDomain) part("condition-label").textContent = "哪些网站走这个出口";
+      if (model.relay) part("condition-label").textContent = "适用流量";
+      if (model.relayScope === "user") part("target-label").textContent = "使用中转的用户";
       part("outbound").textContent = withCountry;
-      part("rule-type").textContent = model.byDomain ? "按网站指定出口" : "按用户指定出口";
+      part("rule-type").textContent = model.relayScope === "user" ? "按用户指定出口" : model.relay ? "按入口中转 TCP" : model.byDomain ? "按网站指定出口" : "按用户指定出口";
       function showLane(name, sample, outbound) {
         part(name + "-node").textContent = sample.node;
         part(name + "-user").textContent = sample.user || "";
         part(name + "-exit").textContent = outbound || sample.country || "出口地区待确认";
         const label = name === "target" ? "符合这条规则" : "其他连接的对照";
         const routing = sample.routeCheck === true ? " · 核心选路通过" : sample.routeCheck === false ? " · 选路待核对" : "";
-        part(name + "-status").textContent = label + routing + (sample.verified ? " · 实测可用" : " · 连接待实测");
+        const verified = model.relay ? " · 客户端已连通" : " · 实测可用";
+        part(name + "-status").textContent = label + routing + (sample.verified ? verified : " · 连接待实测");
       }
       showLane("target", model.target, withCountry);
       if (model.control) {
@@ -148,8 +166,11 @@
         part("control").hidden = false;
       }
       const hasDelay = Number.isFinite(model.delayMs);
-      part("delay").textContent = hasDelay ? model.delayMs + " ms" : "";
-      part("delay-label").hidden = part("delay").hidden = !hasDelay;
+      if (model.relay) part("delay-label").textContent = "VPS 出站连通性";
+      const delay = [hasDelay ? model.delayMs + " ms" : "", model.outboundHttp ? "HTTP " + model.outboundHttp : ""]
+        .filter(Boolean).join(" · ");
+      part("delay").textContent = delay;
+      part("delay-label").hidden = part("delay").hidden = !delay;
       const samples = [["目标连接", model.target], ["对照连接", model.control]]
         .filter(([, sample]) => sample?.httpStatus)
         .map(([name, sample]) => name + " HTTP " + sample.httpStatus);

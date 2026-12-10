@@ -12,9 +12,9 @@
     #__PANEL_CARD__ .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
     #__PANEL_CARD__ .field{display:grid;gap:3px;align-content:start;min-width:0;color:var(--ink);font-size:13px}
     #__PANEL_CARD__ small{font-size:12px;color:var(--sub);font-weight:400}
-    #__PANEL_CARD__ input:not([type=radio]):not([type=checkbox]){width:100%;min-width:0;padding:8px 10px;border:1px solid #b9d1c4;border-radius:8px;background:#fff;color:#183b32;font:inherit;min-height:39px}
+    #__PANEL_CARD__ input:not([type=radio]):not([type=checkbox]),#__PANEL_CARD__ select{width:100%;min-width:0;padding:8px 10px;border:1px solid #b9d1c4;border-radius:8px;background:#fff;color:#183b32;font:inherit;min-height:39px}
     #__PANEL_CARD__ input::placeholder{color:#63796d;opacity:1}
-    #__PANEL_CARD__ input:focus-visible,#__PANEL_CARD__ button:focus-visible,#__PANEL_CARD__ summary:focus-visible{outline:2px solid #168469;outline-offset:2px}
+    #__PANEL_CARD__ input:focus-visible,#__PANEL_CARD__ select:focus-visible,#__PANEL_CARD__ button:focus-visible,#__PANEL_CARD__ summary:focus-visible{outline:2px solid #168469;outline-offset:2px}
     #__PANEL_CARD__ .method{margin:0 0 8px} #__PANEL_CARD__ .method label{position:relative;display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;color:var(--sub);background:#fff;cursor:pointer}
     #__PANEL_CARD__ .method label:has(:checked){background:#e1f3e9;border-color:#78b49a;color:#105d46}
     #__PANEL_CARD__ input[type=radio],#__PANEL_CARD__ input[type=checkbox]{accent-color:var(--green);margin:0}
@@ -46,9 +46,14 @@
       </div>
     </fieldset>
     <fieldset data-admin><legend>面板管理员</legend><div class="grid">
-      <label class="field"><span>管理员用户名</span><input name="admin" autocapitalize="none" placeholder="留空自动生成" spellcheck="false"></label>
+      <label class="field" data-admin-name><span>管理员用户名</span><input name="admin" autocapitalize="none" placeholder="留空自动生成" spellcheck="false"></label>
       <label class="field"><span>管理员密码</span><input name="password" type="password" autocomplete="new-password" placeholder="留空自动生成"></label>
+      <label class="field" data-hiddify-lang hidden><span>面板语言</span><select name="hiddifyLanguage"><option value="zh">简体中文</option><option value="en">English</option></select></label>
     </div></fieldset>
+    <fieldset data-hiddify-protocols hidden><legend>初始协议</legend><div class="method">
+      <label><input name="hiddifyVless" type="checkbox" checked>VLESS</label>
+      <label><input name="hiddifyHy2" type="checkbox" checked>Hysteria 2</label>
+    </div><span class="note" data-hiddify-udp>Hysteria 2 使用面板分配的 UDP 端口，请按结果卡放行云安全组。</span></fieldset>
     <div class="policy"><strong data-identity aria-live="polite">将为服务器公网 IP 申请证书</strong><br><span data-policy>签发和续期需公网可达 TCP 80。</span>
       <label data-sub><input name="dualSubscriptions" type="checkbox" checked><span>新面板启用 HTTPS 的 Sub 和 Clash 订阅</span></label>
       <label data-ufw><input name="ufw" type="checkbox" checked><span data-ufw-label>本机 UFW 已启用时，放行 TCP 80、面板及所选订阅端口</span></label>
@@ -81,10 +86,16 @@
       if(hiddify){
         q("[data-os]").textContent="Ubuntu 22.04 / 24.04 / 26.04";
         f.panelPort.value="443";f.panelPort.readOnly=true;q("[data-port-note]").hidden=false;
-        q("[data-admin]").hidden=q("[data-ufw]").hidden=true;
+        q("[data-admin-name]").hidden=q("[data-ufw]").hidden=true;
+        q("[data-hiddify-lang]").hidden=q("[data-hiddify-protocols]").hidden=!model.hiddifySetup;
+        q("[data-admin]").hidden=!model.hiddifySetup;
+        f.password.required=Boolean(model.hiddifySetup);f.password.minLength=10;f.password.maxLength=72;
+        f.password.placeholder="至少 10 位，含大小写字母和数字";
+        const udp=q("[data-hiddify-udp]");
+        f.hiddifyHy2.addEventListener("change",()=>{udp.hidden=!f.hiddifyHy2.checked});
         q("[data-fresh]").hidden=false;f.freshServer.required=true;
         q("[data-policy]").textContent="签发和续期需要公网 TCP 80；面板使用 TCP 443。填写域名时，请先将域名直连解析到 VPS。";
-        q("[data-note]").textContent="SSH 凭据加密提交，管理员入口随结果卡返回。";
+        q("[data-note]").textContent="SSH 和管理员凭据加密提交。";
       }
       f.domain.addEventListener("input",mode); f.ip.addEventListener("input",mode);
       form.addEventListener("change",e=>{if(e.target.name!=="auth")return;
@@ -99,8 +110,11 @@
         go.disabled=true;
         try{
           const values={name:f.namedItem("name").value,ip,domain,panelPort,sshPort,sshUser:f.sshUser.value.trim(),auth:f.auth.value,
-            sshPassword:f.sshPassword.value,keyPath:f.auth.value==="key"?f.keyPath.value.trim():"",admin:hiddify?"":f.admin.value,password:hiddify?"":f.password.value,ufw:!hiddify&&f.ufw.checked};
-          if(hiddify)values.freshServer=f.freshServer.checked;
+            sshPassword:f.sshPassword.value,keyPath:f.auth.value==="key"?f.keyPath.value.trim():"",admin:hiddify?"":f.admin.value,password:hiddify&&!model.hiddifySetup?"":f.password.value,ufw:!hiddify&&f.ufw.checked};
+          if(hiddify){
+            values.freshServer=f.freshServer.checked;
+            if(model.hiddifySetup)values.hiddifySetup={language:f.hiddifyLanguage.value,vless:f.hiddifyVless.checked,hysteria2:f.hiddifyHy2.checked};
+          }
           if(!extra){values.autoMcp=f.autoMcp.checked;values.dualSubscriptions=f.dualSubscriptions.checked}
           const wire=await sealCard(model,values,title);
           const manual=()=>{q("[data-manual]").hidden=false;q("textarea").value=wire;q("textarea").select();show("请发送下方加密指令继续。");go.disabled=false};

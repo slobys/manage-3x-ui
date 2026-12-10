@@ -110,12 +110,12 @@ def has_clash_proxy(body, host, inbound, credential, reality_client=None):
                and all(proxy.get(key)==value for key,value in expected.items()) for proxy in proxies)
 
 
-def verify(url, validator):
+def verify(url, validator, *, timeout=6):
     result={"url":url,"verified":False}
     try:
         parsed=urlsplit(url)
         target=urlunsplit(("","",parsed.path,parsed.query,""))
-        with closing(HTTPSConnection(parsed.hostname,parsed.port or 443,timeout=6)) as connection:
+        with closing(HTTPSConnection(parsed.hostname,parsed.port or 443,timeout=timeout)) as connection:
             connection.request("GET",target,headers={"User-Agent":"manage-3x-ui","Accept-Encoding":"identity"})
             response=connection.getresponse()
             result["httpStatus"]=response.status
@@ -129,8 +129,20 @@ def verify(url, validator):
     return result
 
 
-def subscription_results(session, settings, plan, client, inbound, link):
+def verify_startup(url, validator):
+    deadline=time.monotonic()+10
+    while True:
+        remaining=deadline-time.monotonic()
+        result=verify(url,validator,timeout=max(.05,min(2,remaining)))
+        remaining=deadline-time.monotonic()
+        if result["verified"] or remaining<=0:
+            return result
+        time.sleep(min(.2,remaining))
+
+
+def subscription_target(session, settings, plan, client, inbound):
     base=public_base(settings,session.host)
+    starting=False
     if not base and plan.get("enableSubscription"):
         old_clients=[row for row in session.rows("clients") if row["id"]!=client["id"]]
         old_inbounds=[row for row in session.rows("inbounds") if row["id"]!=inbound["id"]]
@@ -143,21 +155,25 @@ def subscription_results(session, settings, plan, client, inbound, link):
                 session.save("settings",changes)
                 settings=session.request("settings")
                 if all(settings.get(key)==value for key,value in changes.items()):
-                    session.request("restartApp",values={})
-                    time.sleep(4)
                     base=public_base(settings,session.host)
+                    starting=bool(base)
+                    session.request("restartApp",values={})
             except (OSError,HTTPException,ValueError):
                 pass
-    if not base:
+    return (base+quote(client["name"],safe="") if base else None),starting
+
+
+def subscription_results(session, plan, client, inbound, link, url, starting=False):
+    if not url:
         diagnostic="面板尚未提供公网 HTTPS 订阅"
         return {kind:{"verified":False,"diagnostic":diagnostic} for kind in ("sub","clash")}
-    url=base+quote(client["name"],safe="")
     name=inbound["type"]
     key="shadowsocks16" if inbound.get("method")=="2022-blake3-aes-128-gcm" else name
     credential=(client.get("config") or {}).get(key) or plan["credential"]
     reality_client=(plan.get("reality") or {}).get("client")
+    validate=verify_startup if starting else verify
     with ThreadPoolExecutor(max_workers=2) as executor:
-        sub=executor.submit(verify,url,lambda body:has_link(body,link))
-        clash=executor.submit(verify,url+"?format=clash",
+        sub=executor.submit(validate,url,lambda body:has_link(body,link))
+        clash=executor.submit(validate,url+"?format=clash",
                               lambda body:has_clash_proxy(body,session.host,inbound,credential,reality_client))
         return {"sub":sub.result(),"clash":clash.result()}

@@ -2,6 +2,7 @@
 import argparse
 import base64
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 from http.cookiejar import CookieJar
@@ -16,6 +17,7 @@ import sys
 import webbrowser
 import zlib
 from pathlib import Path
+from time import monotonic, sleep
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request
 
@@ -52,6 +54,9 @@ ERRORS = {
     "HIDDIFY_PLATFORM":"Hiddify Manager 支持 Ubuntu 22.04 / 24.04 / 26.04（amd64 或 arm64）。",
     "HIDDIFY_PORT":"Hiddify 需要 UDP 443 和本机 TCP 9000；其中一个端口已有监听，请使用干净的 VPS。",
     "HIDDIFY_INSTALL":"Hiddify 官方安装器未正常结束。可检查 VPS 上 /opt/hiddify-manager/data/log/ 中的安装日志，再用原卡重试。",
+    "HIDDIFY_PASSWORD":"Hiddify 拒绝了管理员密码，请使用符合其规则且与账户名称无关的强密码。",
+    "HIDDIFY_CONFIG":"Hiddify 未确认首次设置写入。请检查面板配置并重试原任务。",
+    "HIDDIFY_APPLY":"Hiddify 配置应用命令返回错误，且部署状态尚未通过验证。请检查 VPS 应用日志后重试原任务。",
     "HIDDIFY_HEALTH":"未同时确认 Hiddify 的版本、面板服务、代理入口服务和官方管理员链接。可检查 VPS 上的 Hiddify 日志后重试。",
     "HIDDIFY_CERT":"Hiddify 尚未为所选地址提供可信证书。请检查公网 TCP 80、域名解析（如填写）和面板证书状态，再重试原任务。",
 }
@@ -101,13 +106,17 @@ def connect(d):
 
 
 def remote(d, token):
+    started=monotonic()
     check_dns(d)
+    timings={"dns":round((monotonic()-started)*1000)}
     panel=d.get("panel","3x-ui")
     payload={k:d[k] for k in ("ip","domain","panelPort","ufw")}
     payload.update(id=token,panel=panel)
     source=Path(__file__).with_name("deploy_remote.py").read_bytes()
     if panel=="3x-ui":
         payload.update(admin=d["admin"],password=d["password"],dualSubscriptions=d.get("dualSubscriptions",False))
+        if d.get("autoMcp") is True:
+            payload["autoMcp"]=True
     else:
         worker=Path(__file__).with_name("deploy_extra_remote.py").read_bytes()
         source=("import sys,types\ncore=types.ModuleType('deploy_remote')\nsys.modules[core.__name__]=core\n"
@@ -116,9 +125,14 @@ def remote(d, token):
         if panel=="s-ui":
             import bcrypt
             payload.update(admin=d["admin"],adminHash=bcrypt.hashpw(d["password"].encode(),bcrypt.gensalt(rounds=12,prefix=b"2a")).decode())
+        elif d.get("hiddifySetup"):
+            payload.update(hiddifySetup=d["hiddifySetup"],password=d["password"])
     program = "import base64,zlib;exec(zlib.decompress(base64.b64decode("+repr(base64.b64encode(zlib.compress(source)).decode())+")))"
     command = ("" if d["sshUser"]=="root" else "sudo -n -- ")+"python3 -c "+shlex.quote(program)
+    started=monotonic()
     with connect(d) as ssh:
+        timings["sshConnect"]=round((monotonic()-started)*1000)
+        started=monotonic()
         try:
             with ssh.get_transport().open_session(timeout=15) as chan:
                 chan.settimeout(4500 if panel=="hiddify" else 1800)
@@ -142,10 +156,12 @@ def remote(d, token):
         raise DeployError(info.get("code","REMOTE_IO"))
     if info.get("kind") not in ("existing","created"):
         raise DeployError("REMOTE_IO")
+    info["timingsMs"]={**info.get("timingsMs",{}),**timings,"remoteWorker":round((monotonic()-started)*1000)}
     return info
 
 
-def public_https(identity, port, path, leaf="", *, expected_ip=None, require_leaf=True, hiddify_session=False):
+def public_https(identity, port, path, leaf="", *, expected_ip=None, require_leaf=True, hiddify_session=False,
+                 timeout=7):
     if type(port) is not int or not 1<=port<=65535 or not path:
         return {"https":False,"public":False}
     authority="["+identity+"]" if ":" in identity else identity
@@ -159,7 +175,7 @@ def public_https(identity, port, path, leaf="", *, expected_ip=None, require_lea
     verified=False
     for _ in range(4):
         visited.add(target)
-        conn = http.client.HTTPSConnection(identity,port,timeout=7,context=trust)
+        conn = http.client.HTTPSConnection(identity,port,timeout=timeout,context=trust)
         try:
             conn.connect()
             if expected_ip and ipaddress.ip_address(conn.sock.getpeername()[0])!=ipaddress.ip_address(expected_ip):
@@ -221,11 +237,57 @@ def hiddify_links(d, candidates):
             yield host,links[host],f"https://{authority}{links[host]}"
 
 
+def verify_hiddify_setup(result, leaf=""):
+    from hiddify_client import CLIENT_ERRORS, HiddifyResponse, HiddifySession, default_subscriptions
+    started=monotonic()
+    result.update(adminLoginVerified=False,setupVerified=False)
+    result.pop("hiddifyUdpPort",None)
+    result.pop("hiddifySubscriptions",None)
+    timings=result.setdefault("timingsMs",{})
+    timings.pop("publicAdminFirstAttempt",None)
+    for attempt in range(2):
+        result.update(adminLoginVerified=False,setupVerified=False)
+        with contextlib.closing(HiddifySession(result["url"],result["expectedIp"],leaf)) as session:
+            try:
+                session.login(result["password"])
+                result["adminLoginVerified"]=True
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    ports=pool.submit(session.api,"all-public-port/")
+                    result["setupVerified"]=session.api("quick-setup/").get("needs_setup") is False
+                    with contextlib.suppress(*CLIENT_ERRORS):
+                        udp=ports.result().get("udp")
+                        actual=[int(port) for port,service in udp.items()
+                                if re.fullmatch(r"[0-9]{1,5}",port) and 1<=int(port)<=65535
+                                and re.fullmatch(r"hysteria2(?:-[a-z0-9_-]+)?",str(service),re.I)] if isinstance(udp,dict) else []
+                        if len(actual)==1:
+                            result["hiddifyUdpPort"]=actual[0]
+            except HiddifyResponse as error:
+                if attempt==0 and session.tls_verified and error.status in (502,503,504):
+                    timings["publicAdminFirstAttempt"]=round((monotonic()-started)*1000)
+                    sleep(.4)
+                    continue
+            except CLIENT_ERRORS:
+                pass
+            result.update(https=session.tls_verified,public=session.public_status==200,http=session.public_status)
+            timings["publicAdminSetup"]=round((monotonic()-started)*1000)
+            if result["kind"]=="created" and result["public"] and result["setupVerified"]:
+                started=monotonic()
+                with contextlib.suppress(*CLIENT_ERRORS):
+                    result["hiddifySubscriptions"]=default_subscriptions(session)
+                timings["hiddifySubscriptions"]=round((monotonic()-started)*1000)
+            return
+
+
 def make_hiddify_receipt(d, info, result):
     if info["kind"]=="existing":
         return result
     result["setupRequired"]=True
     result["port"]=443
+    result["expectedIp"]=d["ip"]
+    for key in ("timingsMs","hiddifyServicesSeconds","hiddifyWarpWarning","hiddifyWarpDeferred","settingsBeforeRender",
+                "hiddifyApplyRecovered","hiddifyPanelWheel"):
+        if key in info:
+            result[key]=info[key]
     managed=info.get("certificateIdentity")
     leaf=info.get("leaf","")
     if managed:
@@ -235,6 +297,10 @@ def make_hiddify_receipt(d, info, result):
     for host,path,url in hiddify_links(d,info.get("panelLinks")):
         if managed and host!=managed:
             continue
+        if d.get("hiddifySetup") and info.get("setupApplied") and leaf and info.get("running"):
+            result.update(url=url,password=d["password"],setupRequired=False)
+            verify_hiddify_setup(result,leaf)
+            break
         verified=public_https(host,443,path,leaf,expected_ip=d["ip"],require_leaf=bool(managed),
                               hiddify_session=True) if info.get("running") else {}
         if not result.get("url") or (verified.get("https") and not result.get("https")) or verified.get("public"):
@@ -244,13 +310,25 @@ def make_hiddify_receipt(d, info, result):
     return result
 
 
+def sui_admin_verified(model):
+    from sui_nodes import SuiSession
+    try:
+        with SuiSession(model) as session:
+            return bool(session.request("settings"))
+    except (OSError, http.client.HTTPException, ValueError, KeyError):
+        return False
+
+
 def make_receipt(d, info):
     panel=d.get("panel","3x-ui")
     identity = d["domain"] or d["ip"]
     result = {"name":d["name"] or d["ip"],"identity":identity,"mode":"域名证书" if d["domain"] else "IP 证书",
+              "serverIp":d["ip"],
               "kind":info["kind"],"version":info.get("version"),"running":info.get("running"),
               "renewal":info.get("renewal"),"port":info.get("port"),"subPort":info.get("subPort"),
               "incomplete":info.get("incomplete",False),"distribution":info.get("distribution")}
+    if d.get("auth")=="key" and d.get("keyPath"):
+        result["sshKeyPath"]=str(Path(d["keyPath"]).expanduser())
     if panel!="3x-ui":
         result.update(panel=panel,label=PANELS[panel][0])
     if panel=="hiddify":
@@ -266,6 +344,7 @@ def make_receipt(d, info):
         path=""
     port=info.get("port")
     options={"expected_ip":d["ip"]} if panel=="s-ui" else {}
+    started=monotonic()
     verified=public_https(identity,port,path,info.get("leaf",""),**options) if info.get("running") and info.get("cert") else {"https":False,"public":False}
     result.update(verified)
     result["localHttps"] = info.get("localHttps") is True
@@ -275,6 +354,14 @@ def make_receipt(d, info):
     result.update(cert=info.get("cert"),key=info.get("key"))
     if info["kind"]=="created":
         result.update(admin=d["admin"],password=d["password"])
+        result["timingsMs"]={**info.get("timingsMs",{}),"publicHttps":round((monotonic()-started)*1000)}
+        if panel=="3x-ui" and info.get("mcpPrepared"):
+            result["mcpPrepared"]=True
+    if panel=="s-ui" and info["kind"]=="created":
+        if result.get("public"):
+            started=monotonic()
+            result["adminLoginVerified"]=sui_admin_verified(result)
+            result["timingsMs"]["adminLogin"]=round((monotonic()-started)*1000)
     return result
 
 
@@ -319,11 +406,34 @@ def receipt(folder, token):
     result={"status":model["kind"],"code":model.get("code"),"receiptPath":visual}
     if model.get("panel"):
         result["panel"]=model["panel"]
+    if model.get("panel","3x-ui")=="3x-ui":
+        for key in ("version","running","localHttps","https","public","http","port","subPort","renewal","timingsMs"):
+            if key in model:
+                result[key]=model[key]
+        if model.get("mcp"):
+            mcp=model["mcp"]
+            result["mcpAlias"]=mcp["alias"]
+            result["mcpTools"]=mcp.get("codexTools",mcp.get("toolCount"))
+            result.update({key:mcp[key] for key in ("xrayState","xrayVersion") if key in mcp})
+        elif model.get("mcpNotice"):
+            result["mcpNotice"]=model["mcpNotice"]
+    if model.get("panel")=="s-ui":
+        for key in ("version","running","localHttps","https","public","http","renewal","port","mode",
+                    "adminLoginVerified","timingsMs","incomplete"):
+            if key in model:
+                result[key]=model[key]
     if model.get("panel")=="hiddify":
         fields=("id","panel","label","kind","code","version","running","incomplete",
-                "https","localHttps","public","http","port","setupRequired","certificateMode")
+                "https","localHttps","public","http","port","setupRequired","certificateMode",
+                "adminLoginVerified","setupVerified","hiddifyUdpPort","timingsMs","hiddifyServicesSeconds",
+                "hiddifyWarpWarning","hiddifyWarpDeferred","settingsBeforeRender","hiddifyApplyRecovered","hiddifyPanelWheel")
         preview={key:model[key] for key in fields if key in model}
+        result.update({key:preview[key] for key in fields if key not in ("id","label","kind") and key in preview})
         preview["hasAdminLink"]=bool(model.get("url"))
+        if model["kind"]=="created" and model.get("public") and model.get("setupVerified") and model.get("adminLoginVerified"):
+            links=model.get("hiddifySubscriptions",{})
+            preview["hiddifySubscriptions"]={kind:links[kind] for kind in ("sub","clash") if links.get(kind)}
+            result["subscriptions"]={kind:kind in preview["hiddifySubscriptions"] for kind in ("sub","clash")}
         if model["kind"]=="failed":
             preview["detail"]=ERRORS.get(model.get("code"),ERRORS["REMOTE_IO"])
         result["visualPath"]=render(folder,"panel-result.html",preview,"panel-preview-"+token)
@@ -365,8 +475,15 @@ def process(state, mode, arg):
             record=read_private(saved)
             if mode=="submit" and record["hash"]!=fingerprint:
                 raise ValueError("这张卡已经提交；更换服务器或凭据请打开新卡")
-            if result.exists() and (mode!="retry" or read_private(result)["kind"]!="failed"):
-                return receipt(folder,token)
+            if result.exists():
+                if mode!="retry":
+                    return receipt(folder,token)
+                model=read_private(result)
+                if model["kind"]!="failed":
+                    if model.get("panel")=="hiddify" and model.get("password") and model.get("url"):
+                        verify_hiddify_setup(model)
+                        save_private(result,model)
+                    return receipt(folder,token)
             d=record["fields"]
         elif mode=="submit":
             d=open_form(folder,token,parts,panel)

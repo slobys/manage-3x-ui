@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
 from unittest.mock import Mock, patch
 
 import bcrypt
@@ -25,6 +26,7 @@ import deploy_form as form
 import panel_deploy as deploy
 from mcp_onboard import attach_deployment
 from mcp_panel import ConnectError
+from hiddify_client import HiddifySession
 
 
 UUID="a1b2c3d4-4321-4abc-9abc-123456789abc"
@@ -95,6 +97,25 @@ class PanelCards(unittest.TestCase):
                     deploy.process(self.state,"submit",self.wire(card,fields("s-ui",**changes)))
                 remote.assert_not_called()
 
+    def test_sui_submit_validates_login_once_and_returns_only_status_metadata(self):
+        card=self.form("s-ui")
+        request=fields("s-ui")
+        info={"kind":"created","running":True,"version":worker.SUI_VERSION,"port":8443,
+              "localHttps":True,"renewal":True,"path":"/fixture/","cert":"/ssl/cert","key":"/ssl/key",
+              "timingsMs":{"certificate":100,"package":50}}
+        wire=self.wire(card,request)
+        with patch.object(deploy,"remote",return_value=info) as remote, \
+                patch.object(deploy,"public_https",return_value={"public":True,"https":True,"http":200}), \
+                patch.object(deploy,"sui_admin_verified",return_value=True) as admin:
+            first=deploy.process(self.state,"submit",wire)
+            self.assertEqual(deploy.process(self.state,"submit",wire),first)
+        remote.assert_called_once()
+        admin.assert_called_once()
+        self.assertTrue(first["adminLoginVerified"])
+        self.assertEqual(first["timingsMs"]["package"],50)
+        self.assertNotIn(request["password"],json.dumps(first))
+        self.assertNotIn(request["sshPassword"],json.dumps(first))
+
     def test_hiddify_receipt_is_private_replays_and_disallows_3x_ui_mcp(self):
         card=self.form("hiddify")
         token=card["id"]
@@ -134,6 +155,68 @@ class PanelCards(unittest.TestCase):
         self.assertFalse((self.state/token/"key.bin").exists())
         with self.assertRaisesRegex(ConnectError,"仅支持 3X-UI"):
             attach_deployment(self.state,token)
+
+    def test_hiddify_old_receipt_refreshes_default_user_subscriptions(self):
+        token=self.form("hiddify")["id"]
+        folder=self.state/token
+        admin_url="https://8.8.8.8"+PATH
+        admin_password="deployment-password"
+        form.save_private(folder/"request.bin",{"hash":"completed"})
+        form.save_private(folder/"result.bin",{"kind":"created","panel":"hiddify","url":admin_url,
+                          "password":admin_password,"expectedIp":"8.8.8.8"})
+        user="abcd1234-5432-4abc-9abc-123456789abc"
+        base=f"/client-token/{user}/"
+        links={"sub":"https://8.8.8.8"+base+"sub64/","clash":"https://8.8.8.8"+base+"clashmeta/"}
+        responses={
+            "quick-setup/":{"needs_setup":False},
+            "all-public-port/":{"udp":{"36099":"hysteria2-quic-hc"}},
+            "users/":{"users":[{"name":"customer","uuid":UUID,"enable":True},
+                              {"name":"default","uuid":user,"enable":True}],
+                      "link_domains":[{"base":"https://other.example/client/"},
+                                      {"base":"https://8.8.8.8/client-token/"}]},
+        }
+        exports={
+            base+"sub64/":base64.b64encode(f"vless://{user}@8.8.8.8:443/".encode()),
+            base+"clashmeta/":b"proxies:\n- {name: hy2, type: hysteria2, server: 8.8.8.8}",
+        }
+        session=HiddifySession(admin_url,"8.8.8.8")
+        session.tls_verified=True
+        session.public_status=200
+        with patch("hiddify_client.HiddifySession",return_value=session),\
+                patch.object(session,"login") as login,\
+                patch.object(session,"api",side_effect=responses.__getitem__),\
+                patch.object(session,"request",side_effect=lambda method,path,auth: (200,None,exports[path])) as export,\
+                patch.object(deploy,"remote") as remote:
+            refreshed=deploy.process(self.state,"retry",token)
+            self.assertEqual(refreshed,deploy.process(self.state,"receipt",token))
+        login.assert_called_once_with(admin_password)
+        remote.assert_not_called()
+        self.assertEqual(export.call_count,2)
+        self.assertTrue(all(call.args[0]=="GET" and call.kwargs=={"auth":False} for call in export.call_args_list))
+        self.assertEqual(refreshed["subscriptions"],{"sub":True,"clash":True})
+        self.assertNotIn(user,json.dumps(refreshed))
+        preview_text=Path(refreshed["visualPath"]).read_text(encoding="utf-8")
+        preview=json.loads(preview_text.split("data-model>",1)[1].split("</script>",1)[0])
+        self.assertEqual(preview["hiddifySubscriptions"],links)
+        self.assertNotIn(admin_url,preview_text)
+        self.assertNotIn(admin_password,preview_text)
+
+    def test_hiddify_default_subscriptions_verify_each_export_independently(self):
+        from hiddify_client import default_subscriptions
+        user="abcd1234-5432-4abc-9abc-123456789abc"
+        origin="https://8.8.8.8"
+        base=f"/client-token/{user}/"
+        session=HiddifySession(origin+PATH,"8.8.8.8")
+        session.api=Mock(return_value={"users":[{"name":"default","uuid":user,"enable":True}],
+                                      "link_domains":[{"base":origin+"/client-token/"}]})
+        response=b"proxies:\n- {name: hy2, type: hysteria2, server: 8.8.8.8}"
+        session.request=Mock(side_effect=lambda method,path,auth:
+                             (200,None,response if path.endswith("clashmeta/") else b"<html>Sign in</html>"))
+        self.assertEqual(default_subscriptions(session),{"clash":origin+base+"clashmeta/"})
+        session.request.reset_mock()
+        session.api.return_value["users"][0]["enable"]=False
+        self.assertEqual(default_subscriptions(session),{})
+        session.request.assert_not_called()
 
     def test_hiddify_admin_link_filter_and_preferred_verified_bootstrap(self):
         d={**fields("hiddify"),"panel":"hiddify"}
@@ -216,6 +299,32 @@ class PanelCards(unittest.TestCase):
 class RemotePanels(unittest.TestCase):
     def setUp(self):
         self.root=Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_sui_prepares_package_concurrently_and_does_not_publish_without_certificate(self):
+        destination=self.root/"s-ui"
+        staging=Event()
+
+        def stage(scratch, _):
+            binary=scratch/"s-ui"
+            binary.mkdir()
+            staging.set()
+            return binary
+
+        def certificate(*args, **kwargs):
+            self.assertTrue(staging.wait(3))
+            self.assertFalse(destination.exists())
+            raise worker.core.Fault("ACME")
+
+        trust=Mock()
+        trust.cert_store_stats.return_value={"x509_ca":1}
+        with patch.object(worker,"SUI",destination),patch.object(worker,"stage_sui",side_effect=stage), \
+                patch.object(worker.ssl,"create_default_context",return_value=trust), \
+                patch.object(worker.core,"unit_active",return_value=False),patch.object(worker.core,"ensure_ports"), \
+                patch.object(worker.core,"issue",side_effect=certificate):
+            with self.assertRaisesRegex(worker.core.Fault,"ACME"):
+                worker.install_sui(fields("s-ui"),{},self.root/"state.json","x86_64")
+        self.assertFalse(destination.exists())
+        self.assertEqual(list(self.root.iterdir()),[])
 
     def test_pinned_sui_database_gets_tls_and_hashed_admin_before_start(self):
         suite=self.root/"s-ui"

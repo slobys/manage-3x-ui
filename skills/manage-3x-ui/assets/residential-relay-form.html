@@ -1,0 +1,94 @@
+<article id="__PANEL_CARD__" aria-labelledby="__PANEL_CARD__-title" data-card="residential-relay">
+  <style>
+    #__PANEL_CARD__{max-width:760px;font:15px/1.5 system-ui,sans-serif;color:#153c34;border:1px solid #c7ddd1;border-radius:16px;background:#f8fcf9;overflow:hidden;color-scheme:light}
+    #__PANEL_CARD__ header{padding:16px 19px;background:#eaf4ed;border-bottom:1px solid #c7ddd1}
+    #__PANEL_CARD__ h2{margin:0;font-size:21px} #__PANEL_CARD__ p{margin:5px 0 0;overflow-wrap:anywhere}
+    #__PANEL_CARD__ form{padding:15px 19px;display:grid;gap:12px}
+    #__PANEL_CARD__ .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    #__PANEL_CARD__ label{display:grid;gap:4px;min-width:0}
+    #__PANEL_CARD__ small{color:#46685f}
+    #__PANEL_CARD__ input,#__PANEL_CARD__ select,#__PANEL_CARD__ textarea{box-sizing:border-box;width:100%;min-width:0;border:1px solid #a7c8b7;border-radius:8px;padding:8px;background:white;color:inherit;font:inherit}
+    #__PANEL_CARD__ .flow{padding:11px 13px;background:#e7f4ec;border:1px solid #bedacb;border-radius:9px;font-weight:650}
+    #__PANEL_CARD__ button{justify-self:start;min-height:42px;padding:8px 16px;border:0;border-radius:8px;background:#105e49;color:white;font:inherit;font-weight:650;cursor:pointer}
+    #__PANEL_CARD__ button:disabled{opacity:.62}
+    #__PANEL_CARD__ :is(button,input,select,textarea):focus-visible{outline:2px solid #187e62;outline-offset:2px}
+    #__PANEL_CARD__ [role=status]{color:#704c2a}
+    #__PANEL_CARD__ [hidden]{display:none}
+    @media(max-width:520px){#__PANEL_CARD__ .pair{grid-template-columns:1fr} #__PANEL_CARD__ header,#__PANEL_CARD__ form{padding:13px}}
+  </style>
+  <header><h2 id="__PANEL_CARD__-title">添加住宅 IP 中转</h2><p data-server></p></header>
+  <form autocomplete="off">
+    <label><span data-entry-label>选择入口节点</span><select name="inbound" required></select></label>
+    <div class="flow" data-flow></div>
+    <small data-scope>所选节点的 TCP 流量使用住宅出站，已有更具体的分流规则优先。</small>
+    <div class="pair">
+      <label>住宅代理协议<select name="protocol"><option value="socks5">SOCKS5</option><option value="http">HTTP CONNECT</option></select></label>
+      <label>端口（地址里已含端口可留空）<input name="port" type="number" inputmode="numeric" min="1" max="65535" placeholder="1080"></label>
+    </div>
+    <label>地址或完整代理链接<input name="address" type="password" required maxlength="1024" placeholder="域名 / IP / socks5://账号:密码@地址:端口" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+    <div class="pair">
+      <label>代理账号（有认证时填写）<input name="username" maxlength="512" spellcheck="false" autocapitalize="none"></label>
+      <label>代理密码<input name="password" type="password" maxlength="512" autocomplete="off"></label>
+    </div>
+    <button type="button">测试出站并应用中转</button>
+    <p role="status"></p>
+    <label data-manual hidden>复制加密回执并发回原聊天<textarea readonly rows="3"></textarea></label>
+  </form>
+  <script type="application/json" data-model>__PANEL_DATA__</script>
+  <script>
+    (() => {
+      const root = document.getElementById("__PANEL_CARD__"), q = s => root.querySelector(s);
+      const data = JSON.parse(q("[data-model]").textContent);
+      const form = q("form"), f = form.elements, button = q("button"), status = q("[role=status]");
+      const heading = "创建住宅 IP 中转";
+      const userScoped = data.userScoped === true;
+      let wire;
+      __SEAL_CARD__
+      q("[data-server]").textContent = data.server;
+      if (userScoped) {
+        q("[data-entry-label]").textContent = "选择 Hiddify 用户";
+        q("[data-scope]").textContent = "将住宅出口设为该用户的首选出站，作用于该用户订阅中的连接。";
+        f.protocol.querySelector('[value="http"]').remove();
+      }
+      f.inbound.add(new Option(userScoped ? "选择要中转的用户" : "选择要中转的节点", ""));
+      f.inbound.options[0].disabled = true;
+      for (const row of data.nodes) f.inbound.add(new Option(row.label, String(row.id)));
+      f.inbound.value = data.nodes.length === 1 ? String(data.nodes[0].id) : "";
+      function flow() {
+        const node = f.inbound.value && f.inbound.selectedOptions[0].textContent;
+        q("[data-flow]").textContent = (node || (userScoped ? "所选用户" : "所选节点")) + " → " + data.server + " → 住宅 IP 出口";
+      }
+      f.inbound.addEventListener("change", flow);
+      flow();
+      form.addEventListener("submit", event => event.preventDefault());
+      button.addEventListener("click", async () => {
+        if (button.disabled || (!wire && !form.reportValidity())) return;
+        button.disabled = true;
+        try {
+          const submission = wire || await sealCard(data, {inbound:Number(f.inbound.value), protocol:f.protocol.value,
+            address:f.address.value.trim(), port:f.port.value, username:f.username.value, password:f.password.value}, heading);
+          if (userScoped && !wire) {
+            wire = submission;
+            for (const field of form.querySelectorAll("input,select")) field.disabled = true;
+            f.address.value = f.username.value = f.password.value = "";
+            button.textContent = "重发本次提交";
+          }
+          if (typeof window.openai?.sendFollowUpMessage === "function") {
+            await window.openai.sendFollowUpMessage({prompt:submission, title:"创建住宅 IP 中转"});
+            f.address.value = f.username.value = f.password.value = "";
+            button.textContent = userScoped ? "重发本次提交" : "已提交";
+            status.textContent = userScoped ? "已提交，正在测试代理并验证用户出站。" : "正在测试住宅出站并核对分流规则。";
+            if (userScoped) button.disabled = false;
+            return;
+          }
+          q("[data-manual]").hidden = false;
+          q("textarea").value = submission;
+          q("textarea").select();
+        } catch {
+          status.textContent = "提交未完成，可重试。";
+        }
+        button.disabled = false;
+      });
+    })();
+  </script>
+</article>

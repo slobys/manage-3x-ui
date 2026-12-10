@@ -18,3 +18,5 @@
 用户点名的状态、节点与普通分流操作优先使用技能首页的固定入口，每次操作复用同一个 MCP 会话。它适用于刚注册、当前聊天还没有加载工具的新面板。其他单项调用可用已加载的对应服务器工具，或 `mcp_onboard.call_named(连接名, 原生工具名, 参数字典)`。只展示脱敏结果，写入中断先回读实际状态。
 
 [3X-UI 原生 MCP 文档](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/reference/api/mcp.mdx) · [3X-UI API Token 文档](https://github.com/MHSanaei/3x-ui/blob/v3.12.0/docs/content/docs/en/reference/api/api-tokens.mdx)
+
+接入加密表单可勾选「在本机保存管理员登录信息」。成功登录且接入后，登录资料用同样的本机保护机制存入 `3x-ui-credentials/panel-logins`，由 `panel-detail` 按需读取。两步验证码仅用于本次登录。

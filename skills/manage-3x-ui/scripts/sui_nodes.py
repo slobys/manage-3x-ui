@@ -2,12 +2,13 @@
 import argparse
 from base64 import b64decode, b64encode, urlsafe_b64encode
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, suppress
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPSConnection, HTTPException
 from http.cookiejar import CookieJar
 import json
 from pathlib import Path
+from queue import Empty, Full, LifoQueue
 import re
 import secrets
 import ssl
@@ -26,7 +27,7 @@ from node_links import decode64
 from node_receipt import render as render_receipt
 from panel_deploy import locked
 from sui_probe import verify_node
-from sui_subscriptions import can_enable, subscription_results
+from sui_subscriptions import can_enable, subscription_results, subscription_target
 
 
 PROFILES = {
@@ -59,6 +60,7 @@ SS_KEY_LENGTH = {"ss2022-aes128":16,"ss2022-aes256":32}
 VISION = "xtls-rprx-vision"
 VISION_PROFILES = {"vless-vision-tls","vless-vision-reality"}
 REALITY_HOST = "www.apple.com"
+RECENT_REALITY_AGE = 24*60*60
 REALITY_CANDIDATES = (
     REALITY_HOST, "www.cloudflare.com", "www.microsoft.com", "www.nvidia.com", "www.sony.com",
     "www.amazon.com", "aws.amazon.com", "dl.google.com", "www.amd.com", "www.intel.com", "www.samsung.com",
@@ -77,7 +79,7 @@ def profile_label(key):
 
 
 class SuiSession:
-    def __init__(self, receipt):
+    def __init__(self, receipt, *, timeout=12):
         if receipt.get("panel")!="s-ui" or not receipt.get("public") or not receipt.get("https"):
             raise ValueError("请使用本机已有并通过 HTTPS 验收的 S-UI 部署回执")
         url=urlsplit(receipt.get("url") or "")
@@ -91,14 +93,61 @@ class SuiSession:
         self.prefix=url.path+"api/"
         self.cookies=CookieJar()
         self.context=ssl.create_default_context()
+        self.connections=LifoQueue(maxsize=4)
+        self.timeout=timeout
 
     def __enter__(self):
-        self.request("login", values={"user":self.receipt["admin"],"pass":self.receipt["password"]})
+        try:
+            self.request("login", values={"user":self.receipt["admin"],"pass":self.receipt["password"]})
+        except Exception:
+            self.close()
+            raise
         return self
 
     def __exit__(self, *args):
-        with suppress(OSError,HTTPException,ValueError):
-            self.request("logout")
+        try:
+            with suppress(OSError,HTTPException,ValueError):
+                self.request("logout")
+        finally:
+            self.close()
+
+    def close(self):
+        while not self.connections.empty():
+            self.connections.get_nowait().close()
+
+    def exchange(self, request, target, data, *, fresh=False):
+        try:
+            connection = None if fresh else self.connections.get_nowait()
+        except Empty:
+            connection = None
+        reused = connection is not None
+        if not reused:
+            connection = HTTPSConnection(self.host,self.port,context=self.context,timeout=self.timeout)
+        keep = False
+        try:
+            connection.request(request.get_method(),target,body=data,headers=dict(request.header_items()))
+            with connection.getresponse() as response:
+                if response.status!=200:
+                    raise ValueError(f"S-UI 接口返回 HTTP {response.status}，请检查登录状态和面板可达性")
+                self.cookies.extract_cookies(response,request)
+                body=response.read(4_000_001)
+                if len(body)>4_000_000:
+                    raise ValueError("S-UI 接口响应超过大小限制")
+                keep=connection.sock is not None and not response.will_close
+                return body
+        except ConnectionError:
+            # Only repeat reads on a stale pooled socket. A write may already have been applied.
+            if reused and data is None and target!=self.prefix+"logout":
+                return self.exchange(request,target,data,fresh=True)
+            raise
+        finally:
+            if keep:
+                try:
+                    self.connections.put_nowait(connection)
+                except Full:
+                    connection.close()
+            else:
+                connection.close()
 
     def request(self, action, *, query=None, values=None):
         target=self.prefix+action+("?" + urlencode(query) if query else "")
@@ -109,13 +158,11 @@ class SuiSession:
             headers["Content-Type"]="application/x-www-form-urlencoded"
         request=Request(self.origin+target,data=data,headers=headers)
         self.cookies.add_cookie_header(request)
-        with closing(HTTPSConnection(self.host,self.port,context=self.context,timeout=12)) as connection:
-            connection.request(request.get_method(),target,body=data,headers=dict(request.header_items()))
-            response=connection.getresponse()
-            if response.status!=200:
-                raise ValueError(f"S-UI 接口返回 HTTP {response.status}，请检查登录状态和面板可达性")
-            self.cookies.extract_cookies(response,request)
-            result=json.loads(response.read(4_000_001))
+        try:
+            result=json.loads(self.exchange(request,target,data))
+        finally:
+            if action=="restartApp":
+                self.close()
         if not result.get("success"):
             message=str(result.get("msg","")).lower()
             if "address already in use" in message:
@@ -130,7 +177,7 @@ class SuiSession:
         values={"object":kind,"action":action,"data":json.dumps(data,ensure_ascii=False)}
         if init_client is not None:
             values["initUsers"]=str(init_client)
-        self.request("save",values=values)
+        return self.request("save",values=values)
 
 
 def deployment(work, token):
@@ -231,6 +278,25 @@ def rank_reality_hosts(session):
         measured=list(pool.map(lambda host:measure_reality_host(session,host),REALITY_CANDIDATES))
     ranked=sorted((seconds,host) for host,seconds in zip(REALITY_CANDIDATES,measured) if seconds is not None)
     return [host for _,host in ranked]
+
+
+def recent_reality(deploy_dir):
+    try:
+        last=read_private(deploy_dir/"reality-recent.bin")
+        domain=last.get("domain")
+        age=time.time()-last["verifiedAt"]
+        if domain in REALITY_CANDIDATES and 0<=age<=RECENT_REALITY_AGE:
+            return domain
+    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        pass
+    return None
+
+
+def remember_verified_reality(deploy_dir, result):
+    domain=(result.get("realitySelection") or {}).get("verifiedDomain")
+    if domain in REALITY_CANDIDATES and result["nodeVerification"].get("verified") is True:
+        with suppress(OSError,ValueError):
+            save_private(deploy_dir/"reality-recent.bin",{"domain":domain,"verifiedAt":time.time()})
 
 
 def new_reality(domain):
@@ -381,11 +447,16 @@ def compatible_reality(item, domain):
                     "reality":{"enabled":True,"public_key":public.decode().rstrip("="),"short_id":short_id}}
 
 
-def automatic_reality_plan(session, plan):
-    domains=plan.get("realityTargets") or rank_reality_hosts(session)
+def automatic_reality_plan(session, plan, recent=None):
+    domains=plan.get("realityTargets")
+    strategy=plan.get("realityStrategy","ranked")
+    if not domains:
+        strategy="recent" if recent else "ranked"
+        domains=[recent] if recent else rank_reality_hosts(session)
     if not domains:
         raise ValueError("所有候选的 TLS 探测均未通过，请重试原选择")
-    selected=with_reality_target({**plan,"realityTargets":domains},plan.get("realityDomain") or domains[0])
+    selected=with_reality_target({**plan,"realityTargets":domains,"realityStrategy":strategy},
+                                 plan.get("realityDomain") or domains[0])
     saved=find(session.rows("tls"),"name",reality_name(plan))
     # An interrupted retry may already have applied an authorized candidate to this dedicated TLS profile.
     if saved:
@@ -472,10 +543,12 @@ def node_client(session, record, plan, family, transport):
     username=plan["username"]
     row=find(session.rows("clients"),"name",username)
     if not row:
-        session.save("clients",{"name":username,"enable":True,"volume":0,"expiry":0,
-                                "desc":plan.get("description",""),
-                                "inbounds":[],"links":[],"config":{key:{"name":username,**plan["credential"]}}})
-        row=find(session.rows("clients"),"name",username)
+        saved=session.save("clients",{"name":username,"enable":True,"volume":0,"expiry":0,
+                                      "desc":plan.get("description",""),"inbounds":[],"links":[],
+                                      "config":{key:{"name":username,**plan["credential"]}}})
+        row=find(saved.get("clients") or [],"name",username) if isinstance(saved,dict) else None
+        if not row:
+            row=find(session.rows("clients"),"name",username)
     if row:
         row=find(session.rows("clients",row["id"]),"id",row["id"])
     config=((row or {}).get("config") or {}).get(key) or {}
@@ -554,8 +627,10 @@ def save_node(session, record, plan, folder):
     options=inbound_options(plan,transport)
     inbound_data={"type":family,"tag":plan["name"],"listen":"::","listen_port":port,"enable":True,"tls_id":tls,**options}
     if not inbound:
-        session.save("inbounds",inbound_data,init_client=client["id"])
-        inbound=find(session.rows("inbounds"),"tag",plan["name"])
+        saved=session.save("inbounds",inbound_data,init_client=client["id"])
+        inbound=find(saved.get("inbounds") or [],"tag",plan["name"]) if isinstance(saved,dict) else None
+        if not inbound:
+            inbound=find(session.rows("inbounds"),"tag",plan["name"])
     if inbound:
         inbound=find(session.rows("inbounds",inbound["id"]),"id",inbound["id"])
     if (not inbound or inbound.get("type")!=family or inbound.get("listen_port")!=port
@@ -565,7 +640,7 @@ def save_node(session, record, plan, folder):
     client=find(session.rows("clients",client["id"]),"id",client["id"])
     if not client or inbound["id"] not in (client.get("inbounds") or []):
         raise ValueError("尚未回读到用户绑定，请以同一张卡重试")
-    return deliver_node(session,settings,plan,folder,inbound,client,dedicated_plan=dedicated_plan)
+    return deliver_node(session,settings,plan,folder,inbound,client,dedicated_plan=dedicated_plan,record=record)
 
 
 def probe_exports(session, settings, plan, folder, inbound, client):
@@ -576,12 +651,19 @@ def probe_exports(session, settings, plan, folder, inbound, client):
     _,_,_,family,transport,_=PROFILES[plan["profile"]]
     if plan.get("reality"):
         validate_reality_link(link,plan,transport)
-    subscriptions=subscription_results(session,settings,plan,client,inbound,link)
-    link=set_vmess_link_cipher(link,plan.get("vmessSecurity"))
+    target, starting=subscription_target(session,settings,plan,client,inbound)
+    client_link=set_vmess_link_cipher(link,plan.get("vmessSecurity"))
     credential=client["config"][credential_key(plan["profile"],family)]
-    proof=verify_node(session,inbound,credential,(plan.get("reality") or {}).get("client"),link,
-                      subscriptions["sub"].get("url"),folder)
-    return link,subscriptions,proof
+    reality_client=(plan.get("reality") or {}).get("client")
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        export=executor.submit(subscription_results,session,plan,client,inbound,link,target,starting)
+        # Wait for the initial listener when it is still restarting. Existing subscriptions can probe in parallel.
+        probe=None if starting else executor.submit(verify_node,session,inbound,credential,reality_client,
+                                                   client_link,target,folder)
+        subscriptions=export.result()
+        proof=(probe.result() if probe else verify_node(session,inbound,credential,reality_client,client_link,
+                                                         target,folder))
+    return client_link,subscriptions,proof
 
 
 def preserves_verification(original, exports):
@@ -670,21 +752,38 @@ def try_reality_targets(session, plan, folder, inbound, client, original, dedica
                 raise ValueError("REALITY 原配置回读不一致，请检查面板")
 
 
-def deliver_node(session, settings, plan, folder, inbound, client, *, dedicated_plan=None):
+def deliver_node(session, settings, plan, folder, inbound, client, *, dedicated_plan=None, record=None):
     exports=probe_exports(session,settings,plan,folder,inbound,client)
     proof=exports[2]
     if (dedicated_plan and plan.get("autoReality") and not proof["verified"]
-            and proof.get("attempted") and len(plan["realityTargets"])>1):
-        exports=try_reality_targets(session,plan,folder,inbound,client,exports,dedicated_plan)
+            and proof.get("attempted")):
+        if plan.get("realityStrategy")=="recent" and not plan.get("realityRankedAfterFailure"):
+            ranked=rank_reality_hosts(session)
+            candidates=list(dict.fromkeys([*plan["realityTargets"],*ranked]))
+            expanded={"realityTargets":candidates,"realityRankedAfterFailure":True}
+            plan={**plan,**expanded}
+            dedicated_plan={**dedicated_plan,**expanded}
+            # Persist all newly authorized candidates before changing the new inbound.
+            record["plan"]=dedicated_plan
+            save_private(folder/"card.bin",record)
+        if len(plan["realityTargets"])>1:
+            exports=try_reality_targets(session,plan,folder,inbound,client,exports,dedicated_plan)
     link,subscriptions,proof=exports
     info={"name":plan["name"],"protocol":profile_label(plan["profile"]),"region":"S-UI",
           "account":client.get("desc") or client["name"],
           "port":inbound["listen_port"],"id":inbound["id"],"created":True}
     path=render_receipt(info,{**proof,"uri":link,"subscriptions":subscriptions},folder)
-    return {"status":"created","visualPath":str(path),"profile":plan["profile"],"port":inbound["listen_port"],
+    result={"status":"created","visualPath":str(path),"profile":plan["profile"],"port":inbound["listen_port"],
             "nodeVerification":proof,
-            "subscriptions":{kind:{key:value for key,value in result.items() if key!="url"}
-                             for kind,result in subscriptions.items()}}
+            "subscriptions":{kind:{key:value for key,value in item.items() if key!="url"}
+                             for kind,item in subscriptions.items()}}
+    if plan.get("reality"):
+        selection={"strategy":plan.get("realityStrategy","manual") if dedicated_plan else "recheck",
+                   "rankedAfterFailure":bool(plan.get("realityRankedAfterFailure"))}
+        if proof["verified"]:
+            selection["verifiedDomain"]=parse_qs(urlsplit(link).query)["sni"][0]
+        result["realitySelection"]=selection
+    return result
 
 
 def node_reply(work, thread, wire):
@@ -721,12 +820,14 @@ def node_reply(work, thread, wire):
             record["plan"]=plan
             save_private(path,record)
         receipt=deployment(work,record["deploy"])
-        with locked(work/"3x-ui-deploy"/record["deploy"]), SuiSession(receipt) as session:
+        deploy_dir=work/"3x-ui-deploy"/record["deploy"]
+        with locked(deploy_dir), SuiSession(receipt) as session:
             if plan.get("autoReality"):
-                plan=automatic_reality_plan(session,plan)
+                plan=automatic_reality_plan(session,plan,recent_reality(deploy_dir))
                 record["plan"]=plan
                 save_private(path,record)
             result=save_node(session,record,plan,folder)
+            remember_verified_reality(deploy_dir,result)
         record["result"]=result
         save_private(path,record)
         return result
@@ -743,7 +844,8 @@ def verify_reply(work, thread, token):
             raise ValueError("请在原聊天中复验已经创建的 S-UI 节点")
         plan={**record["plan"],"enableSubscription":False}
         receipt=deployment(work,record["deploy"])
-        with locked(work/"3x-ui-deploy"/record["deploy"]), SuiSession(receipt) as session:
+        deploy_dir=work/"3x-ui-deploy"/record["deploy"]
+        with locked(deploy_dir), SuiSession(receipt) as session:
             row=find(session.rows("inbounds"),"tag",plan["name"])
             inbound=find(session.rows("inbounds",row["id"]),"id",row["id"]) if row else None
             _,_,_,family,transport,_=PROFILES[plan["profile"]]
@@ -760,10 +862,14 @@ def verify_reply(work, thread, token):
                 raise ValueError("原用户或入站绑定已变化，请检查面板")
             if plan.get("reality"):
                 active=find(session.rows("tls"),"id",inbound.get("tls_id"))
-                if not active or not (active.get("client",{}).get("reality") or {}).get("enabled"):
+                options=(active or {}).get("client") or {}
+                domain=options.get("server_name")
+                if not domain or not (options.get("reality") or {}).get("enabled"):
                     raise ValueError("原节点的 REALITY 配置已变化，请检查面板")
                 plan["reality"]={key:active[key] for key in ("server","client")}
+                plan["realityDomain"]=domain
             result=deliver_node(session,session.request("settings"),plan,folder,inbound,client)
+            remember_verified_reality(deploy_dir,result)
         record["result"]=result
         save_private(path,record)
         return result

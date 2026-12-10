@@ -25,4 +25,4 @@ function workspace(host, cwd) {
   return dir;
 }
 
-module.exports = {python, systemPython, venv, venvPython, workspace};
+module.exports = {data, python, systemPython, venv, venvPython, workspace};

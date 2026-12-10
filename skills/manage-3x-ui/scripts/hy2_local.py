@@ -124,7 +124,7 @@ def selected(data):
     return blob
 
 
-def fetch(curl, port, country):
+def fetch(curl, port, country, *, include_address=False):
     args = [curl, "-q", "--silent", "--show-error", "--proxy", f"socks5h://127.0.0.1:{port}", "--noproxy", "",
             "--connect-timeout", "5", "--max-time", "9"]
     if country:
@@ -137,7 +137,11 @@ def fetch(curl, port, country):
         return None, response.returncode
     if country:
         match = re.search(r"^loc=([A-Z]{2})\s*$", body, re.MULTILINE)
-        return (match[1] if match else None), 0
+        location = match[1] if match else None
+        if include_address:
+            address = re.search(r"^ip=([^\r\n]+)$",body,re.MULTILINE)
+            return {"country":location,"address":address[1] if address else None}, 0
+        return location, 0
     return (int(body) if re.fullmatch(r"\d{3}", body) else None), 0
 
 

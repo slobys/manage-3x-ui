@@ -3,10 +3,11 @@ import hashlib
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import monotonic
 
 from deploy_form import decrypt_form,new_form,private_dir,read_private,render,save_private,split_wire
 from client_host import host_name,is_claude
-from mcp_panel import ConnectError,NativeMcp,endpoint_id,panel_base
+from mcp_panel import ConnectError,EndpointHidden,NativeMcp,TemporaryConnectError,endpoint_id,panel_base
 from mcp_registry import attach,CodexConfig,entries,legacy_client,legacy_proof,normalized_legacy,owned,proof,vault,NeedLogin
 
 
@@ -27,13 +28,14 @@ def result_card(folder,token,result):
     model={"mode":"ready","host":host_name(),**result}
     return {"status":"mcp_ready","alias":result["alias"],"tools":result.get("codexTools",result.get("toolCount")),
             "xrayState":result["xrayState"],"xrayVersion":result["xrayVersion"],"panelVersion":result["panelVersion"],
+            **({"loginSaved":result["loginSaved"]} if "loginSaved" in result else {}),
             "receiptPath":render(folder,"mcp-card.html",model,"mcp-ready-"+token)}
 
 
 def form_fields(fields):
     keys={"base","alias","user","password","otp"}
-    if (not isinstance(fields,dict) or set(fields)!=keys or
-            any(not isinstance(v,str) or len(v)>2048 or any(ord(c)<32 for c in v) for v in fields.values())):
+    if (not isinstance(fields,dict) or set(fields)-{"remember"}!=keys or type(fields.get("remember",False)) is not bool
+            or any(not isinstance(fields[key],str) or len(fields[key])>2048 or any(ord(c)<32 for c in fields[key]) for key in keys)):
         raise ConnectError("MCP 表单字段无效，请重新填写。")
     if not fields["user"].strip() or not fields["password"] or not re.fullmatch(r"(?:[0-9]{6})?",fields["otp"]):
         raise ConnectError("请核对管理员账号、密码和可选的六位验证码。")
@@ -61,7 +63,8 @@ def submit_existing(state,wire):
             if binding and binding.get("base") and f["base"]!=binding["base"]:
                 raise ConnectError("本次地址与原部署卡不一致。")
             try:
-                result=attach(f["base"],f["user"],f["password"],f["otp"],f["alias"])
+                result=attach(f["base"],f["user"],f["password"],f["otp"],f["alias"],
+                              **({"remember":True} if f.get("remember") else {}))
             except ConnectError as exc:
                 return existing_form(state,base=f["base"],deployment=(binding or {}).get("deployment"),notice=str(exc),alias=f["alias"])
             save_private(done,{"hash":fingerprint,"result":result,"binding":binding})
@@ -87,12 +90,24 @@ def attach_deployment(state,token,*,automatic=False):
     base=panel.get("url") or ""
     if panel.get("kind") not in ("created","existing"):
         raise ConnectError("请先完成面板部署。")
+    started=monotonic()
+    timings=panel.setdefault("timingsMs",{})
     try:
         if not base or not panel.get("public"):
             raise NeedLogin("请填写当前可访问的 HTTPS 面板登录地址。")
         creds=(panel.get("admin",""),panel.get("password","")) if panel["kind"]=="created" else ("","")
-        result=attach(base,*creds,label=panel.get("name",""))
+        prepared=automatic and panel["kind"]=="created" and panel.get("mcpPrepared") is True
+        label=panel.get("name","")
+        try:
+            result=attach(base,*creds,label=label,**({"native_enabled":True} if prepared else {}))
+        except (TemporaryConnectError,EndpointHidden) as error:
+            if not automatic or (isinstance(error,EndpointHidden) and not prepared):
+                raise
+            timings["mcpFirstAttempt"]=round((monotonic()-started)*1000)
+            result=attach(base,*creds,label=label,**({"native_enabled":True}
+                          if prepared and isinstance(error,TemporaryConnectError) else {}))
     except (ConnectError,OSError,ValueError) as exc:
+        timings["mcpEnrollment"]=round((monotonic()-started)*1000)
         detail=str(exc) if isinstance(exc,ConnectError) else "本机 MCP 接入未完成，已保留面板部署结果。"
         panel["mcpNotice"]=detail
         panel.pop("mcp",None)
@@ -100,6 +115,7 @@ def attach_deployment(state,token,*,automatic=False):
         if automatic:
             return None
         return existing_form(state,base=base if panel.get("public") else "",deployment=token,notice=detail)
+    timings["mcpEnrollment"]=round((monotonic()-started)*1000)
     panel["mcp"]=result
     panel.pop("mcpNotice",None)
     save_private(folder/"result.bin",panel)
